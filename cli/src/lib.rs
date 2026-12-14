@@ -7,6 +7,7 @@
 
 mod author;
 mod output;
+mod setup;
 mod write;
 
 use anyhow::{Context, Result, bail};
@@ -43,6 +44,15 @@ pub struct Options {
 
 #[derive(Clone, Debug, Subcommand)]
 enum Command {
+    /// Set up a repository with a `spec/` directory.
+    Init {
+        /// Do not install the skill into the project.
+        #[arg(long)]
+        no_skill: bool,
+    },
+    /// Install or print the skill that teaches agents to use `rdd`.
+    #[command(subcommand)]
+    Skill(SkillCommand),
     /// Create a document with the next free ID.
     New {
         /// The title, which becomes the level-1 heading. It can be left out
@@ -178,6 +188,19 @@ enum Command {
     },
 }
 
+#[derive(Clone, Debug, Subcommand)]
+enum SkillCommand {
+    /// Install the skill into the project, replacing an existing copy.
+    Install {
+        /// Install it for the user instead, into the Claude configuration
+        /// directory.
+        #[arg(long)]
+        user: bool,
+    },
+    /// Print the skill.
+    Show,
+}
+
 /// Text format of the graph.
 #[derive(Clone, Copy, Debug, clap::ValueEnum)]
 enum GraphFormat {
@@ -196,6 +219,8 @@ pub struct Environment {
     pub interactive: bool,
     /// Shell command that opens a file in an editor.
     pub editor: String,
+    /// The Claude configuration directory, if it can be found.
+    pub config_dir: Option<PathBuf>,
 }
 
 impl Environment {
@@ -206,6 +231,7 @@ impl Environment {
             stdin: Box::new(io::stdin()),
             interactive: io::stdout().is_terminal(),
             editor: std::env::var("EDITOR").unwrap_or_else(|_| "vi".to_owned()),
+            config_dir: config_dir(),
         })
     }
 
@@ -216,6 +242,7 @@ impl Environment {
             stdin: Box::new(io::empty()),
             interactive: false,
             editor: "false".to_owned(),
+            config_dir: None,
         }
     }
 }
@@ -250,6 +277,28 @@ impl Options {
     ///
     /// Returns whether the command found the repository free of problems.
     pub fn execute_in(&self, env: &mut Environment, out: &mut dyn Write) -> Result<bool> {
+        match &self.command {
+            Command::Init { no_skill } => {
+                let initialized = setup::init(env, !no_skill)?;
+                self.print(out, &initialized, output::initialized)?;
+                return Ok(true);
+            }
+            Command::Skill(SkillCommand::Install { user }) => {
+                let installed = setup::install_skill(env, *user)?;
+                self.print(out, &installed, output::installed)?;
+                return Ok(true);
+            }
+            Command::Skill(SkillCommand::Show) => {
+                let skill = setup::Skill {
+                    content: setup::SKILL,
+                };
+                self.print(out, &skill, |out, skill| {
+                    out.write_all(skill.content.as_bytes())
+                })?;
+                return Ok(true);
+            }
+            _ => {}
+        }
         let repository = Repository::open(&env.dir)?;
         let dir = env.dir.clone();
         let dir = dir.as_path();
@@ -394,6 +443,7 @@ impl Options {
                 clean = check.errors() == 0;
                 self.print(out, &check, output::check)?;
             }
+            Command::Init { .. } | Command::Skill(_) => unreachable!("handled above"),
         }
         Ok(clean)
     }
@@ -523,6 +573,14 @@ fn governs(repository: &Repository, dir: &Path, paths: &[PathBuf]) -> Result<Vec
         }
     });
     Ok(governing.collect())
+}
+
+/// Finds the Claude configuration directory: `$CLAUDE_CONFIG_DIR`, or else
+/// `.claude` in the home directory.
+fn config_dir() -> Option<PathBuf> {
+    let configured = std::env::var_os("CLAUDE_CONFIG_DIR").filter(|dir| !dir.is_empty());
+    let home = || std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".claude"));
+    configured.map(PathBuf::from).or_else(home)
 }
 
 /// Collects the nodes and edges of the graph.

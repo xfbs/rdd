@@ -25,19 +25,26 @@ pub struct CodeTag {
     pub id: Id,
 }
 
+/// Where the agent skill is installed in a project, relative to its root.
+///
+/// The skill shows example tags, which do not tag it, so the scan skips it.
+pub const SKILL_DIR: &str = ".claude/skills/rdd";
+
 /// Finds every code tag in the files below a repository root.
 ///
 /// The scan follows `.gitignore` and `.rddignore` files, also outside of a
-/// git repository, and skips the `spec` directory, the `.git` directory and
-/// binary files.
+/// git repository, and skips the `spec` directory, the `.git` directory, the
+/// installed skill and binary files.
 /// Files that cannot be read are skipped. Tags are ordered by path and line.
 pub fn scan(root: &Path) -> Vec<CodeTag> {
-    let spec = root.join(SPEC_DIR);
+    let skipped = [root.join(SPEC_DIR), root.join(SKILL_DIR)];
     let walker = WalkBuilder::new(root)
         .hidden(false)
         .require_git(false)
         .add_custom_ignore_filename(IGNORE_FILE)
-        .filter_entry(move |entry| entry.path() != spec && entry.file_name() != ".git")
+        .filter_entry(move |entry| {
+            !skipped.iter().any(|path| entry.path() == path) && entry.file_name() != ".git"
+        })
         .build();
     let mut tags = Vec::new();
     for entry in walker.flatten() {
@@ -117,6 +124,14 @@ mod tests {
             ("src/deep/fixture.txt", concat!("rdd", "-0009\n").as_bytes()),
             (".rddignore", b"/fixtures/\n*.txt\n"),
             (".git/config", concat!("rdd", "-0009\n").as_bytes()),
+            (
+                ".claude/skills/rdd/SKILL.md",
+                concat!("rdd", "-0009\n").as_bytes(),
+            ),
+            (
+                ".claude/skills/other/SKILL.md",
+                concat!("rdd", "-0004\n").as_bytes(),
+            ),
         ];
         for (path, content) in files {
             let path = dir.path().join(path);
@@ -126,6 +141,7 @@ mod tests {
         assert_eq!(
             scan(dir.path()),
             [
+                tag(".claude/skills/other/SKILL.md", 1, 4),
                 tag(".github/ci.yml", 1, 3),
                 tag("src/deep/lib.py", 1, 2),
                 tag("src/main.rs", 2, 1),

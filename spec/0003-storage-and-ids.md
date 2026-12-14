@@ -17,6 +17,11 @@ All documents live in a `spec/` directory at the repository root. The
 repository root is found by walking up from the current directory to the
 nearest directory containing `spec/`.
 
+The tool must offer a way to set up a repository. Setup creates `spec/` at
+the root of the enclosing git repository, or in the current directory outside
+of one. It also creates a first document, a requirement describing the
+purpose of the project, because git does not keep empty directories.
+
 ## Layouts
 
 A document is stored in one of two forms:

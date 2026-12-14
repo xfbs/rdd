@@ -4,7 +4,7 @@ depends:
   - id: "0001"
     hash: "0c553a36d518"
   - id: "0003"
-    hash: "a80a4abb0e87"
+    hash: "bf1168b1011f"
   - id: "0012"
     hash: "7715867b53a2"
 ---
@@ -54,6 +54,8 @@ The tool finds tags by scanning the repository. The scan:
 - respects `.gitignore` files, also outside of a git repository,
 - respects `.rddignore` files,
 - skips the `spec/` and `.git/` directories,
+- skips `.claude/skills/rdd/`, where the agent skill is installed, because
+  its examples are not tags,
 - skips binary files, which are files with a NUL byte in their first 8 KiB,
 - skips files that cannot be read.
 

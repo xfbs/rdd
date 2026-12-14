@@ -473,6 +473,7 @@ fn run_in(dir: &TempDir, arguments: &[&str], stdin: &str, editor: Option<&str>) 
         stdin: Box::new(io::Cursor::new(stdin.to_owned())),
         interactive: editor.is_some(),
         editor: editor.unwrap_or("false").to_owned(),
+        config_dir: None,
     };
     let mut out = Vec::new();
     options.execute_in(&mut env, &mut out)?;
@@ -996,4 +997,116 @@ fn graph_tree_repeats_and_cycles() {
     └─ 0007 G
        └─ 0006 F (shown above)
     ");
+}
+
+/// The path of the skill installed into a project.
+const PROJECT_SKILL: &str = ".claude/skills/rdd/SKILL.md";
+
+#[test]
+fn init_at_git_root() {
+    let dir = TempDir::new().unwrap();
+    fs::create_dir(dir.path().join(".git")).unwrap();
+    fs::create_dir(dir.path().join("src")).unwrap();
+    let options = Options::try_parse_from(["rdd", "init"]).unwrap();
+    let mut out = Vec::new();
+    assert!(options.execute(&dir.path().join("src"), &mut out).unwrap());
+    let out = String::from_utf8(out).unwrap();
+    assert!(out.contains("Created spec/0001-purpose.md\n"), "{out}");
+    assert!(
+        out.contains(&format!("Installed {PROJECT_SKILL}\n")),
+        "{out}"
+    );
+    assert!(
+        read(&dir, "0001-purpose.md").starts_with("---\nkind: requirement\n---\n\n# Purpose\n")
+    );
+    let skill = fs::read_to_string(dir.path().join(PROJECT_SKILL)).unwrap();
+    assert_eq!(skill, setup::SKILL);
+    // The new repository is consistent.
+    assert!(run(&dir, &["check"]).0);
+}
+
+#[test]
+fn init_outside_git_without_skill() {
+    let dir = TempDir::new().unwrap();
+    let out = output(&dir, &["init", "--no-skill"]);
+    assert!(!out.contains("skill"), "{out}");
+    assert!(dir.path().join("spec/0001-purpose.md").is_file());
+    assert!(!dir.path().join(".claude").exists());
+}
+
+#[test]
+fn init_refuses_existing_repository() {
+    let dir = sample();
+    let message = error(&dir, &["init"]);
+    assert!(message.contains("already exists"), "{message}");
+    assert!(!dir.path().join(".claude").exists());
+}
+
+#[test]
+fn skill_install_into_project() {
+    let dir = sample();
+    let subdir = dir.path().join("spec");
+    let install = |dir: &Path| {
+        let options = Options::try_parse_from(["rdd", "skill", "install"]).unwrap();
+        let mut out = Vec::new();
+        options.execute(dir, &mut out).unwrap();
+        String::from_utf8(out).unwrap()
+    };
+    assert_eq!(install(&subdir), format!("Installed {PROJECT_SKILL}\n"));
+    assert_eq!(install(&subdir), format!("{PROJECT_SKILL} is up to date\n"));
+    write(&dir, PROJECT_SKILL, "outdated");
+    assert_eq!(install(&subdir), format!("Updated {PROJECT_SKILL}\n"));
+    let skill = fs::read_to_string(dir.path().join(PROJECT_SKILL)).unwrap();
+    assert_eq!(skill, setup::SKILL);
+}
+
+#[test]
+fn skill_install_for_user() {
+    let dir = TempDir::new().unwrap();
+    let config = dir.path().join("config");
+    let options = Options::try_parse_from(["rdd", "--json", "skill", "install", "--user"]).unwrap();
+    let mut env = Environment::at(dir.path());
+    env.config_dir = Some(config.clone());
+    let mut out = Vec::new();
+    options.execute_in(&mut env, &mut out).unwrap();
+    let path = config.join("skills/rdd/SKILL.md");
+    let value: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(value["path"], path.display().to_string());
+    assert_eq!(value["outcome"], "installed");
+    assert_eq!(fs::read_to_string(path).unwrap(), setup::SKILL);
+    assert!(!dir.path().join(".claude").exists());
+
+    env.config_dir = None;
+    let error = options.execute_in(&mut env, &mut Vec::new()).unwrap_err();
+    assert!(error.to_string().contains("CLAUDE_CONFIG_DIR"), "{error}");
+}
+
+#[test]
+fn skill_show() {
+    let dir = TempDir::new().unwrap();
+    assert_eq!(output(&dir, &["skill", "show"]), setup::SKILL);
+    let value: serde_json::Value =
+        serde_json::from_str(&output(&dir, &["--json", "skill", "show"])).unwrap();
+    assert_eq!(value["content"], setup::SKILL);
+}
+
+#[test]
+fn skill_describes_commands() {
+    // Every command the skill names must exist.
+    let names: Vec<String> = <Options as clap::CommandFactory>::command()
+        .get_subcommands()
+        .map(|command| command.get_name().to_owned())
+        .collect();
+    for line in setup::SKILL.lines() {
+        for word in line.split("`rdd ").skip(1) {
+            let name: String = word
+                .chars()
+                .take_while(|c| c.is_ascii_lowercase())
+                .collect();
+            assert!(
+                names.contains(&name),
+                "unknown command `rdd {name}` in the skill"
+            );
+        }
+    }
 }

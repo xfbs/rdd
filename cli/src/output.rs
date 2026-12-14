@@ -3,6 +3,7 @@
 //! Each value serialises to the JSON form of a command. The functions in
 //! this module render the same values for people.
 
+use crate::setup::{Initialized, Installed, Outcome};
 use rdd_core::{CodeTag, EdgeState, Entry, Fingerprint, Id, Kind, Repository, State};
 use serde::Serialize;
 use std::{
@@ -575,5 +576,27 @@ impl Tree<'_> {
             }
         }
         Ok(())
+    }
+}
+
+/// Renders the result of `rdd init`.
+pub fn initialized(out: &mut dyn Write, initialized: &Initialized) -> io::Result<()> {
+    writeln!(out, "Set up {}", initialized.root)?;
+    for path in &initialized.created {
+        writeln!(out, "Created {path}")?;
+    }
+    match &initialized.skill {
+        Some(skill) => installed(out, skill),
+        None => Ok(()),
+    }
+}
+
+/// Renders the result of `rdd skill install`.
+pub fn installed(out: &mut dyn Write, installed: &Installed) -> io::Result<()> {
+    let path = &installed.path;
+    match installed.outcome {
+        Outcome::Installed => writeln!(out, "Installed {path}"),
+        Outcome::Updated => writeln!(out, "Updated {path}"),
+        Outcome::Unchanged => writeln!(out, "{path} is up to date"),
     }
 }

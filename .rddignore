@@ -1,3 +1,7 @@
 # Snapshots record command output, which can quote tags without being
 # governed by the documents they name.
 /cli/src/snapshots/
+
+# Documentation shows example tags, which do not tag the documentation.
+/README.md
+/cli/skills/
