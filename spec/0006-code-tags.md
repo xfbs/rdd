@@ -1,6 +1,6 @@
 ---
 kind: specification
-implemented: "ca65f077c952"
+implemented: "93f9c4f6e62b"
 depends:
   - id: "0001"
     hash: "f385ec6bf5b7"
@@ -44,9 +44,18 @@ one ID:
 
 ## Scope
 
-A tag applies to the file it appears in, and is reported with its line
-number. Authors place it next to the code the document constrains: a module
-header, a type, a function.
+A tag applies to the whole file it appears in. Its line number only says
+where the tag is, not what it covers.
+
+Tags belong at the top of the file, in the module header, as one line that
+names every document governing the file:
+
+```rust
+// rdd: 0003, 0008
+```
+
+When a document constrains only one function or type in the file, its tag
+can stand next to that code instead, so that a reader finds it there.
 
 ## Scanning
 
@@ -86,3 +95,8 @@ document as the checklist.
 
 Tag code where a document meaningfully constrains it and a future editor
 would need to know. Do not tag every file.
+
+Tag the most specific documents that constrain the code, not the documents
+they build on. Code reached through the dependents of a document is still
+affected by it: the impact of a change follows the graph, and includes the
+code tagged with every transitive dependent.

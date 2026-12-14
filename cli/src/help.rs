@@ -3,7 +3,7 @@
 //! clap lists subcommands under a single heading, so the command list is
 //! rendered here from clap's own descriptions and placed into the help
 //! template.
-// rdd: 0013
+// rdd: 0013, 0014
 
 use crate::Options;
 use clap::{ArgMatches, CommandFactory, FromArgMatches};

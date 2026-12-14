@@ -7,7 +7,7 @@ depends:
   - id: "0004"
     hash: "4513b17a0680"
   - id: "0006"
-    hash: "ca65f077c952"
+    hash: "93f9c4f6e62b"
   - id: "0012"
     hash: "7715867b53a2"
 ---
