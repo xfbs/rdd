@@ -874,7 +874,7 @@ fn graph_sample() -> TempDir {
 
 #[test]
 fn graph_mermaid() {
-    insta::assert_snapshot!(output(&graph_sample(), &["graph"]));
+    insta::assert_snapshot!(output(&graph_sample(), &["graph", "--format", "mermaid"]));
 }
 
 #[test]
@@ -932,4 +932,68 @@ fn unlink_refuses_edge_required_by_body() {
         "0002 mentions 0001 in its body, remove the mention first"
     );
     assert!(read(&dir, "0002-language.md").contains("depends:"));
+}
+
+#[test]
+fn graph_tree() {
+    insta::assert_snapshot!(output(&graph_sample(), &["graph", "--format", "tree"]), @r#"
+    0001 Purpose
+    └─ 0002 Use Rust
+       └─ 0003 Use axum [suspect]
+          └─ 0004 Routes
+    0009 (missing)
+    └─ 0005 Say "hi" \ wave
+    "#);
+}
+
+#[test]
+fn graph_tree_repeats_and_cycles() {
+    let dir = repository(&[
+        ("0001-a.md", text("requirement", "A", None, &[])),
+        (
+            "0002-b.md",
+            text("decision", "B", None, &[("0001", &hash("A"))]),
+        ),
+        (
+            "0003-c.md",
+            text("decision", "C", None, &[("0001", &hash("A"))]),
+        ),
+        (
+            "0004-d.md",
+            text(
+                "decision",
+                "D",
+                None,
+                &[("0002", &hash("B")), ("0003", &hash("C"))],
+            ),
+        ),
+        (
+            "0005-e.md",
+            text(
+                "decision",
+                "E",
+                None,
+                &[("0004", &hash("D")), ("0001", &hash("A"))],
+            ),
+        ),
+        (
+            "0006-f.md",
+            text("decision", "F", None, &[("0007", &hash("G"))]),
+        ),
+        (
+            "0007-g.md",
+            text("decision", "G", None, &[("0006", &hash("F"))]),
+        ),
+    ]);
+    insta::assert_snapshot!(output(&dir, &["graph", "--format", "tree"]), @r"
+    0001 A
+    ├─ 0002 B
+    │  └─ 0004 D
+    │     └─ 0005 E
+    └─ 0003 C
+       └─ 0004 D (shown above)
+    0006 F
+    └─ 0007 G
+       └─ 0006 F (shown above)
+    ");
 }

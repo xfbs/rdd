@@ -5,7 +5,10 @@
 
 use rdd_core::{CodeTag, EdgeState, Entry, Fingerprint, Id, Kind, Repository, State};
 use serde::Serialize;
-use std::io::{self, Write};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::{self, Write},
+};
 
 /// One line about a document, as printed in listings.
 #[derive(Debug, Serialize)]
@@ -471,4 +474,106 @@ pub fn found(out: &mut dyn Write, found: &[Found]) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Draws the graph as an indented tree, roots first.
+///
+/// Edges that another path already implies are left out, so that a document
+/// appears under the documents it depends on most closely. A document that
+/// still has several parents is drawn in full once, and marked as shown
+/// above where it appears again.
+pub fn tree(out: &mut dyn Write, graph: &Graph) -> io::Result<()> {
+    let nodes: BTreeMap<Id, &Node> = graph.nodes.iter().map(|node| (node.id, node)).collect();
+    let mut parents: BTreeMap<Id, BTreeSet<Id>> = BTreeMap::new();
+    let mut suspect = BTreeSet::new();
+    for edge in &graph.edges {
+        parents.entry(edge.to).or_default().insert(edge.from);
+        if edge.state == EdgeState::Suspect {
+            suspect.insert(edge.to);
+        }
+    }
+    let ancestors: BTreeMap<Id, BTreeSet<Id>> = nodes
+        .keys()
+        .map(|&id| (id, ancestors_of(id, &parents)))
+        .collect();
+    let mut children: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
+    for (&child, direct) in &parents {
+        for &parent in direct {
+            let implied = direct
+                .iter()
+                .any(|&other| other != parent && ancestors[&other].contains(&parent));
+            if !implied {
+                children.entry(parent).or_default().push(child);
+            }
+        }
+    }
+    let mut tree = Tree {
+        out,
+        nodes: &nodes,
+        children: &children,
+        suspect: &suspect,
+        shown: BTreeSet::new(),
+    };
+    let roots = nodes.keys().filter(|id| !parents.contains_key(id));
+    // Documents in a cycle have no root above them, so they are drawn as
+    // roots after everything else.
+    let rest: Vec<Id> = nodes.keys().copied().collect();
+    for &id in roots.chain(rest.iter()) {
+        if tree.shown.insert(id) {
+            tree.line("", id, false)?;
+            tree.children("", id)?;
+        }
+    }
+    Ok(())
+}
+
+/// Returns every document a document depends on, directly or not.
+fn ancestors_of(id: Id, parents: &BTreeMap<Id, BTreeSet<Id>>) -> BTreeSet<Id> {
+    let mut found = BTreeSet::new();
+    let mut queue: Vec<Id> = parents.get(&id).into_iter().flatten().copied().collect();
+    while let Some(current) = queue.pop() {
+        if found.insert(current) {
+            queue.extend(parents.get(&current).into_iter().flatten());
+        }
+    }
+    found
+}
+
+/// State of drawing a tree.
+struct Tree<'a> {
+    out: &'a mut dyn Write,
+    nodes: &'a BTreeMap<Id, &'a Node>,
+    children: &'a BTreeMap<Id, Vec<Id>>,
+    suspect: &'a BTreeSet<Id>,
+    shown: BTreeSet<Id>,
+}
+
+impl Tree<'_> {
+    /// Writes the line of one document.
+    fn line(&mut self, prefix: &str, id: Id, repeated: bool) -> io::Result<()> {
+        let label = label(self.nodes[&id]);
+        let marker = if self.suspect.contains(&id) {
+            " [suspect]"
+        } else {
+            ""
+        };
+        let repeated = if repeated { " (shown above)" } else { "" };
+        writeln!(self.out, "{prefix}{label}{marker}{repeated}")
+    }
+
+    /// Writes the documents below one document.
+    fn children(&mut self, prefix: &str, id: Id) -> io::Result<()> {
+        let children = self.children.get(&id).cloned().unwrap_or_default();
+        for (index, &child) in children.iter().enumerate() {
+            let last = index + 1 == children.len();
+            let branch = if last { "└─ " } else { "├─ " };
+            let first = self.shown.insert(child);
+            self.line(&format!("{prefix}{branch}"), child, !first)?;
+            if first {
+                let indent = if last { "   " } else { "│  " };
+                self.children(&format!("{prefix}{indent}"), child)?;
+            }
+        }
+        Ok(())
+    }
 }

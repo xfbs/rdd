@@ -153,7 +153,7 @@ enum Command {
     },
     /// Print the dependency graph.
     Graph {
-        #[arg(long, value_enum, default_value_t = GraphFormat::Mermaid)]
+        #[arg(long, value_enum, default_value_t = GraphFormat::Tree)]
         format: GraphFormat,
     },
     /// Find documents that contain every word of a query.
@@ -183,6 +183,7 @@ enum Command {
 enum GraphFormat {
     Mermaid,
     Dot,
+    Tree,
 }
 
 /// What a command uses from its surroundings, so that tests can replace it.
@@ -360,6 +361,7 @@ impl Options {
                 let render = match format {
                     GraphFormat::Mermaid => output::mermaid,
                     GraphFormat::Dot => output::dot,
+                    GraphFormat::Tree => output::tree,
                 };
                 self.print(out, &graph, render)?;
             }
