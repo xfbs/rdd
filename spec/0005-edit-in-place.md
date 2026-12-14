@@ -20,7 +20,7 @@ is edited. No new document is created to supersede it.
   or agent, never has to follow a chain of superseded documents to learn
   what applies now.
 - Git already records what a document said before and why it changed.
-- Editing in place is what makes suspect edges (0004) work: the ID stays the
+- Editing in place is what makes suspect edges (rdd-0004) work: the ID stays the
   same, the fingerprint changes, and dependents are flagged.
 
 ## Consequences
