@@ -1,0 +1,75 @@
+---
+kind: specification
+depends:
+  - id: "0001"
+    hash: "0c553a36d518"
+  - id: "0003"
+    hash: "13778f710267"
+---
+
+# Code tags
+
+Code is linked to documents by tags in source comments. The code points at
+the documents. Documents never list code paths, so there is no second copy
+of the mapping to keep in sync.
+
+## Syntax
+
+A tag is one of:
+
+- the text `rdd:` or `RDD:` followed by one or more IDs separated by commas,
+- the text `rdd-` or `RDD-` followed by one ID,
+- the text `rdd` or `RDD` followed by one ID.
+
+Examples:
+
+```rust
+// rdd: 0028
+// rdd: 0028, 0031
+// This implements rdd-0512.
+// This implements rdd1234.
+// This relates to RDD1231.
+```
+
+The tag is recognised anywhere on a line, so it works with any comment
+syntax. As a regular expression, where every run of digits in a match is
+one ID:
+
+```
+\b(?:rdd|RDD)(?::\s*\d{4,}(?:\s*,\s*\d{4,})*|-?\d{4,})\b
+```
+
+## Scope
+
+A tag applies to the file it appears in, and is reported with its line
+number. Authors place it next to the code the document constrains: a module
+header, a type, a function.
+
+## Scanning
+
+The tool finds tags by scanning the repository. The scan:
+
+- respects `.gitignore`,
+- respects `.rddignore`,
+- skips the `spec/` directory,
+- skips binary files.
+
+Nothing is cached. The index is rebuilt on each run.
+
+## References
+
+A tag is a reference to a document. When a document is moved to a new ID,
+tags naming it are rewritten along with all other references. A tag naming a
+document that does not exist is an error.
+
+## No fingerprints in code
+
+Tags carry no fingerprint. Whether code has been updated after a document
+changed is not tracked. The document change and the code change are expected
+to land together, with the list of code locations tagged with the changed
+document as the checklist.
+
+## Guidance
+
+Tag code where a document meaningfully constrains it and a future editor
+would need to know. Do not tag every file.
