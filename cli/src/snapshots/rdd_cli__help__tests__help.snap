@@ -1,0 +1,50 @@
+---
+source: cli/src/help.rs
+expression: command().render_help().to_string()
+---
+Track requirements, decisions and specifications as a dependency graph
+
+Usage: rdd [OPTIONS] <COMMAND>
+
+Setup:
+  init       Set up a repository with a `spec/` directory
+  skill      Install or print the skill that teaches agents to use `rdd`
+
+Authoring:
+  new        Create a document with the next free ID
+  edit       Edit a document in the editor
+  link       Add edges from a document to the documents it depends on
+  unlink     Remove edges from a document
+  set        Change the kind of a document
+  renumber   Move a document to a new ID and rewrite every reference to it
+  reslug     Rename files so that their slugs match the titles again
+
+Removing:
+  remove     Delete a document that nothing references any more
+
+Querying:
+  list       List documents
+  show       Show one document with its edges
+  deps       List the documents that a document depends on
+  impact     List everything a change to a document could affect
+  graph      Print the dependency graph
+  search     Find documents that contain every word of a query
+
+Review:
+  status     List what needs attention
+  ack        Acknowledge suspect edges after reviewing a document
+  implement  Mark documents as implemented by the code as it is now
+
+Code:
+  refs       List the code locations tagged with a document
+  governs    List the documents tagged in files or directories
+
+Checking:
+  check      Report every inconsistency in the repository
+
+Options:
+      --json     Print a single JSON value instead of text
+  -h, --help     Print help
+  -V, --version  Print version
+
+Run `rdd help <command>` for the options of a command.

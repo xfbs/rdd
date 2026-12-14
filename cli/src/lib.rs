@@ -6,6 +6,7 @@
 // rdd: 0007
 
 mod author;
+mod help;
 mod output;
 mod setup;
 mod write;
