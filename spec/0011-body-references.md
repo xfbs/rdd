@@ -1,0 +1,55 @@
+---
+kind: specification
+depends:
+  - id: "0001"
+    hash: "0c553a36d518"
+  - id: "0004"
+    hash: "6209e1689981"
+  - id: "0006"
+    hash: "b6c67f81a896"
+---
+
+# Body references
+
+A document can mention another document in its body. Such a mention is a
+body reference, and it implies a dependency.
+
+## Syntax
+
+A body reference uses the same syntax as a code tag (rdd-0006). For example:
+
+```markdown
+The fingerprint (rdd-0004) of the document is stored in the field.
+```
+
+## Where references are recognised
+
+References are recognised in the prose of the body only. They are ignored
+in:
+
+- fenced and indented code blocks,
+- inline code spans,
+- the frontmatter.
+
+This allows a document to show example tags without referencing anything. A
+reference from a document to itself is ignored.
+
+## Rule
+
+Every document that is referenced in the body must be listed in `depends`
+(rdd-0004). A document cannot rely on text that may change underneath it
+without being flagged.
+
+The converse does not hold. A document may depend on another without
+mentioning it in the body.
+
+## Populating edges
+
+The tool can add the missing edges for the body references of a document.
+It stamps them with the current fingerprint of the upstream document. It
+never removes an edge because a reference has disappeared from the body.
+
+## Renumbering
+
+A body reference is a reference like any other. When a document is moved to
+a new ID, body references naming it are rewritten.
