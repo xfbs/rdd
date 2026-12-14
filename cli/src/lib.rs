@@ -3,7 +3,7 @@
 //! Every command loads the repository that contains the current directory,
 //! queries the document graph, and prints the result either as text for
 //! people or, with `--json`, as a single JSON value for programs.
-// rdd: 0007, 0014
+// rdd: 0014, 0015, 0021
 
 mod author;
 mod help;

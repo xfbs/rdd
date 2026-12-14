@@ -1,5 +1,5 @@
 //! Commands that create documents, edit them and rename their files.
-// rdd: 0007
+// rdd: 0015, 0020
 
 use crate::{Environment, find, output::Change, write::writable};
 use anyhow::{Context, Result, bail, ensure};

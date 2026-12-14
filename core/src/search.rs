@@ -1,5 +1,5 @@
 //! Full-text search over documents.
-// rdd: 0007
+// rdd: 0020
 
 use crate::{Entry, Repository};
 

@@ -1,4 +1,4 @@
-# rdd: 0008
+# rdd: 0008, 0015
 [workspace]
 resolver = "3"
 members = ["core", "cli"]

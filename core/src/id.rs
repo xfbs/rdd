@@ -1,5 +1,5 @@
 //! Document identifiers.
-// rdd: 0003
+// rdd: 0016
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use std::{fmt, str::FromStr};
@@ -23,6 +23,7 @@ impl Id {
     }
 }
 
+// rdd: 0003
 impl fmt::Display for Id {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{:04}", self.0)

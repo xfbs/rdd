@@ -1,5 +1,5 @@
 //! Content fingerprints of documents.
-// rdd: 0004
+// rdd: 0016, 0017
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use sha2::{Digest, Sha256};

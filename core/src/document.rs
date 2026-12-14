@@ -1,5 +1,5 @@
 //! Parsing of a single document.
-// rdd: 0002
+// rdd: 0016, 0018
 
 use crate::{Fingerprint, Id, Reference, reference};
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};

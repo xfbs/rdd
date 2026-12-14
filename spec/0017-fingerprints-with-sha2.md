@@ -1,5 +1,6 @@
 ---
 kind: decision
+implemented: "f6b54b699f76"
 depends:
   - id: "0004"
     hash: "4513b17a0680"

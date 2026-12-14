@@ -7,7 +7,7 @@
 //! always uses, with IDs and hashes quoted. The result is parsed again and
 //! compared with the intended metadata, so an edit that would be read back
 //! differently is refused instead of written.
-// rdd: 0002, 0004
+// rdd: 0016
 
 use crate::{Document, Metadata, ParseError, document};
 use std::{fs, io, ops::Range, path::Path};

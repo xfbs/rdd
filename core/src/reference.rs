@@ -2,7 +2,7 @@
 //!
 //! Code tags and body references share one syntax. This module finds them in
 //! source text and in the prose of a markdown body.
-// rdd: 0006, 0011
+// rdd: 0018, 0019
 
 use crate::Id;
 use pulldown_cmark::{Event, Parser, Tag};

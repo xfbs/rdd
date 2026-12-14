@@ -1,5 +1,5 @@
 //! Scanning of source files for code tags.
-// rdd: 0006
+// rdd: 0019
 
 use crate::{Id, SPEC_DIR, reference};
 use ignore::WalkBuilder;

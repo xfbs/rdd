@@ -2,7 +2,7 @@
 //!
 //! These run without an existing `spec/` directory, so they find their root
 //! through git instead.
-// rdd: 0009
+// rdd: 0009, 0015
 
 use crate::Environment;
 use anyhow::{Context, Result, bail};
@@ -66,6 +66,7 @@ pub fn git_root(dir: &Path) -> PathBuf {
 
 /// Sets up a repository with a first document, and installs the skill into
 /// it unless told not to.
+// rdd: 0003
 pub fn init(env: &Environment, skill: bool) -> Result<Initialized> {
     let root = git_root(&env.dir);
     let spec = root.join(SPEC_DIR);

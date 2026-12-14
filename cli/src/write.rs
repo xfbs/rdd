@@ -3,7 +3,7 @@
 //! Each command first works out every change and checks that all of them are
 //! valid. Only then are files written, so a command that fails changes
 //! nothing.
-// rdd: 0007
+// rdd: 0020
 
 use crate::{find, output::Change};
 use anyhow::{Context, Result, bail};

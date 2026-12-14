@@ -2,6 +2,7 @@
 //!
 //! Each value serialises to the JSON form of a command. The functions in
 //! this module render the same values for people.
+// rdd: 0021
 
 use crate::setup::{Initialized, Installed, Outcome};
 use rdd_core::{CodeTag, EdgeState, Entry, Fingerprint, Id, Kind, Repository, State};

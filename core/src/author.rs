@@ -1,5 +1,5 @@
 //! Creating documents and completing them after they were edited.
-// rdd: 0003, 0007, 0011
+// rdd: 0016, 0020
 
 use crate::{
     Dependency, Document, Entry, Id, Kind, Layout, ParseError, Repository, SPEC_DIR, edit,

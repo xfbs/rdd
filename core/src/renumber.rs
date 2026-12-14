@@ -3,7 +3,7 @@
 //! Renumbering rewrites every reference to the document: edges, body
 //! references and code tags. It is planned in full before anything is
 //! written, so that a renumbering that cannot be done changes nothing.
-// rdd: 0003, 0007
+// rdd: 0020
 
 use crate::{
     Document, EditError, Entry, Fingerprint, Id, ParseError, Repository, document, edit,
