@@ -135,10 +135,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "rdd"
+name = "rdd-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "rdd-core",
+]
+
+[[package]]
+name = "rdd-core"
+version = "0.1.0"
+dependencies = [
  "serde",
 ]
 
