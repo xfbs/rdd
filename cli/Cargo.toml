@@ -1,7 +1,11 @@
 [package]
 name = "rdd-cli"
-version = "0.1.0"
-edition = "2024"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Track requirements, decisions and specifications as a dependency graph"
+readme = "../README.md"
 
 [dependencies]
 anyhow = "1.0.105"
