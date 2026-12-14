@@ -41,6 +41,7 @@ pub fn new(repository: &Repository, env: &mut Environment, options: NewOptions) 
     for &target in options.depends {
         upstream.push(find(repository, target)?);
     }
+    let editing = !options.stdin && options.edit && env.interactive;
     let body = if options.stdin {
         let text = read_stdin(env)?;
         match options.title {
@@ -48,15 +49,22 @@ pub fn new(repository: &Repository, env: &mut Environment, options: NewOptions) 
             None => text,
         }
     } else {
-        let title = options.title.context("a title is required")?;
+        // Without a title, the heading is left empty to be filled in the
+        // editor, and the file is named after the title once it is saved.
+        let title = match options.title {
+            Some(title) => title,
+            None if editing => "",
+            None => bail!("a title is required when no editor is opened"),
+        };
         template(options.kind, title)
     };
     let text = new_document(options.kind, &upstream, &body)?;
-    let Some(title) = Document::parse(&text)?.title() else {
+    let title = Document::parse(&text)?.title();
+    if options.stdin && title.is_none() {
         bail!("the document has no level-1 heading to take its title from");
-    };
+    }
 
-    let relative = document_path(id, &slugify(&title), options.layout);
+    let relative = document_path(id, &slugify(&title.unwrap_or_default()), options.layout);
     let path = repository.root().join(&relative);
     if options.layout == Layout::Directory {
         let dir = path.parent().unwrap_or(&path);
@@ -64,16 +72,19 @@ pub fn new(repository: &Repository, env: &mut Environment, options: NewOptions) 
     }
     write_new(&path, &text)?;
 
-    let editing = !options.stdin && options.edit && env.interactive;
     if editing && let Err(error) = open_editor(&env.editor, &path) {
         let named = named(&relative, options.layout);
         remove(&repository.root().join(named))?;
         return Err(error.context("the document was not created"));
     }
-    let changes = finish(repository, id, &path)?;
+    let mut changes = finish(repository, id, &path)?;
 
     let document = Document::parse(&fs::read_to_string(&path)?)?;
-    let wanted = document_path(id, &wanted_slug(&document)?, options.layout);
+    let slug = wanted_slug(&document)?;
+    if slug.is_empty() {
+        changes.push("has no title, so its file name has no slug".to_owned());
+    }
+    let wanted = document_path(id, &slug, options.layout);
     let relative = if wanted != relative {
         let (from, to) = (
             named(&relative, options.layout),

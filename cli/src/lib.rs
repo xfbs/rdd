@@ -45,8 +45,8 @@ pub struct Options {
 enum Command {
     /// Create a document with the next free ID.
     New {
-        /// The title, which becomes the level-1 heading.
-        #[arg(required_unless_present = "stdin")]
+        /// The title, which becomes the level-1 heading. It can be left out
+        /// when the title is written in the editor or read from standard input.
         title: Option<String>,
         #[arg(long, default_value = "specification")]
         kind: Kind,

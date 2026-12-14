@@ -552,9 +552,44 @@ fn new_from_stdin() {
 }
 
 #[test]
-fn new_requires_title_or_stdin() {
-    assert!(Options::try_parse_from(["rdd", "new"]).is_err());
-    assert!(Options::try_parse_from(["rdd", "new", "--stdin"]).is_ok());
+fn new_requires_title_without_editor() {
+    let dir = sample();
+    assert_eq!(
+        error(&dir, &["new"]),
+        "a title is required when no editor is opened"
+    );
+    let editor = Some("true");
+    let error = run_in(&dir, &["new", "--no-edit"], "", editor).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "a title is required when no editor is opened"
+    );
+    assert_eq!(names(&dir).len(), 4);
+}
+
+#[test]
+fn new_without_title_is_named_after_editing() {
+    let dir = sample();
+    let text = "---\nkind: specification\n---\n\n# Written in the editor\n";
+    let path = run_in(&dir, &["new"], "", Some(&editor(text))).unwrap();
+    assert_eq!(path, "spec/0005-written-in-the-editor.md\n");
+    assert!(!names(&dir).contains(&"0005.md".to_owned()));
+}
+
+#[test]
+fn new_without_title_starts_with_empty_heading() {
+    let dir = sample();
+    // An editor that saves the file unchanged.
+    let json = run_in(&dir, &["new", "--json"], "", Some("true")).unwrap();
+    assert!(json.contains("\"path\": \"spec/0005.md\""), "{json}");
+    assert!(
+        json.contains("has no title, so its file name has no slug"),
+        "{json}"
+    );
+    assert_eq!(
+        read(&dir, "0005.md"),
+        "---\nkind: specification\n---\n\n# \n"
+    );
 }
 
 #[test]
