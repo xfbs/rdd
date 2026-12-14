@@ -4,9 +4,11 @@ depends:
   - id: "0001"
     hash: "0c553a36d518"
   - id: "0004"
-    hash: "8542f20943de"
+    hash: "4513b17a0680"
   - id: "0006"
-    hash: "7d6e5f60263d"
+    hash: "b44866d07240"
+  - id: "0012"
+    hash: "7715867b53a2"
 ---
 
 # Body references
@@ -39,6 +41,10 @@ reference from a document to itself is ignored.
 Every document that is referenced in the body must be listed in `depends`
 (rdd-0004). A document cannot rely on text that may change underneath it
 without being flagged.
+
+A body reference that is not listed violates the invariant that reliance is
+declared (rdd-0012). If the referenced document does not exist, it also
+violates the invariant that references resolve, and no edge can repair it.
 
 The converse does not hold. A document may depend on another without
 mentioning it in the body.

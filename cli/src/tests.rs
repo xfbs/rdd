@@ -918,3 +918,18 @@ fn search() {
     assert_eq!(output(&dir, &["search", "nothing", "like", "this"]), "");
     assert!(Options::try_parse_from(["rdd", "search"]).is_err());
 }
+
+#[test]
+fn unlink_refuses_edge_required_by_body() {
+    let dir = sample();
+    let mentioning = text("decision", "Use Rust", None, &[("0001", &hash("Purpose"))]).replace(
+        "# Use Rust\n",
+        concat!("# Use Rust\n\nAs rdd", "-0001 says.\n"),
+    );
+    write(&dir, "spec/0002-language.md", &mentioning);
+    assert_eq!(
+        error(&dir, &["unlink", "2", "1"]),
+        "0002 mentions 0001 in its body, remove the mention first"
+    );
+    assert!(read(&dir, "0002-language.md").contains("depends:"));
+}

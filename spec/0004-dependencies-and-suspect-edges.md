@@ -4,7 +4,9 @@ depends:
   - id: "0001"
     hash: "0c553a36d518"
   - id: "0002"
-    hash: "40f6c727a15a"
+    hash: "72558f668ea3"
+  - id: "0012"
+    hash: "7715867b53a2"
 ---
 
 # Dependencies and suspect edges
@@ -77,3 +79,12 @@ transitive downstream closure. The tool must be able to report it.
 A change that does not alter meaning, such as a typo fix, still changes the
 fingerprint. For this case all edges pointing at a document can be
 acknowledged in one step, without reviewing each dependent.
+
+## Invariants
+
+- An edge to a document that does not exist violates the invariant that
+  references resolve (rdd-0012).
+- A cycle of edges violates the invariant that dependencies are acyclic
+  (rdd-0012).
+- A suspect edge violates the invariant that reviews are current
+  (rdd-0012).

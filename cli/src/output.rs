@@ -321,7 +321,12 @@ pub fn check(out: &mut dyn Write, check: &Check) -> io::Result<()> {
     }
     let (errors, warnings) = (check.errors(), check.count(Severity::Warning));
     writeln!(out)?;
-    writeln!(out, "{errors} errors, {warnings} warnings")
+    let count = |count: usize, noun: &str| match count {
+        1 => format!("1 {noun}"),
+        count => format!("{count} {noun}s"),
+    };
+    let (errors, warnings) = (count(errors, "error"), count(warnings, "warning"));
+    writeln!(out, "{errors}, {warnings}")
 }
 
 pub fn changes(out: &mut dyn Write, changes: &Changes) -> io::Result<()> {

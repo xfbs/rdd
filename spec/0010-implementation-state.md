@@ -4,9 +4,11 @@ depends:
   - id: "0001"
     hash: "0c553a36d518"
   - id: "0002"
-    hash: "40f6c727a15a"
+    hash: "72558f668ea3"
   - id: "0004"
-    hash: "8542f20943de"
+    hash: "4513b17a0680"
+  - id: "0012"
+    hash: "7715867b53a2"
 ---
 
 # Implementation state
@@ -62,3 +64,9 @@ dependent becomes suspect, and if reviewing it leads to an edit, it becomes
 Some documents describe intent or process and have no direct counterpart in
 code. They are treated the same way: the author marks them implemented when
 the project conforms to them.
+
+## Invariants
+
+A document in the `changed` state violates the invariant that
+implementations are current (rdd-0012). A `planned` document is not a
+violation.

@@ -411,7 +411,8 @@ impl Repository {
         found.into_iter().filter_map(|id| self.get(id)).collect()
     }
 
-    /// Finds every inconsistency in the repository.
+    /// Finds every violation of an invariant in the repository.
+    // rdd: 0012
     pub fn problems(&self) -> Vec<Problem> {
         let mut problems = Vec::new();
         for malformed in &self.malformed {

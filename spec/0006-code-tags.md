@@ -4,7 +4,9 @@ depends:
   - id: "0001"
     hash: "0c553a36d518"
   - id: "0003"
-    hash: "4a4d586380b8"
+    hash: "a80a4abb0e87"
+  - id: "0012"
+    hash: "7715867b53a2"
 ---
 
 # Code tags
@@ -67,7 +69,8 @@ Nothing is cached. The index is rebuilt on each run.
 
 A tag is a reference to a document. When a document is moved to a new ID,
 tags naming it are rewritten along with all other references. A tag naming a
-document that does not exist is an error.
+document that does not exist violates the invariant that references resolve
+(rdd-0012).
 
 ## No fingerprints in code
 

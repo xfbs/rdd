@@ -4,7 +4,9 @@ depends:
   - id: "0001"
     hash: "0c553a36d518"
   - id: "0002"
-    hash: "40f6c727a15a"
+    hash: "72558f668ea3"
+  - id: "0012"
+    hash: "7715867b53a2"
 ---
 
 # Storage layout and IDs
@@ -77,3 +79,10 @@ Renumbering is only possible while the ID is unique. Once two documents
 share an ID, references to it cannot be told apart, and the collision has to
 be resolved by hand. The way to avoid this is to renumber on the branch
 before merging.
+
+## Invariants
+
+- Two documents with the same ID violate the invariant that IDs are unique
+  (rdd-0012).
+- A pinned slug that is not valid violates the invariant that names are
+  safe (rdd-0012). A derived slug is always valid.

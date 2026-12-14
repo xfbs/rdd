@@ -106,12 +106,19 @@ pub fn link(repository: &Repository, id: Id, upstream: &[Id]) -> Result<Vec<Chan
 }
 
 /// Removes edges from a document to upstream documents.
+///
+/// Refuses to remove an edge that a body reference requires.
+// rdd: 0012
 pub fn unlink(repository: &Repository, id: Id, upstream: &[Id]) -> Result<Vec<Change>> {
     let mut planned = Planned::new(writable(repository, id)?);
     let original = &planned.entry.document.metadata.depends;
+    let references = planned.entry.document.references();
     for &target in upstream {
         if !original.iter().any(|dependency| dependency.id == target) {
             bail!("{id} does not depend on {target}");
+        }
+        if references.iter().any(|reference| reference.id == target) {
+            bail!("{id} mentions {target} in its body, remove the mention first");
         }
         let depends = &mut planned.metadata.depends;
         let before = depends.len();

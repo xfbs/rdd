@@ -3,6 +3,8 @@ kind: specification
 depends:
   - id: "0001"
     hash: "0c553a36d518"
+  - id: "0012"
+    hash: "7715867b53a2"
 ---
 
 # Document model
@@ -68,3 +70,10 @@ IDs and hashes are strings. The tool always writes them quoted, because bare
 values such as `0008` or `12345e12` are read as numbers by YAML parsers. On
 read, the tool also accepts unquoted values when they can be recovered
 unambiguously.
+
+## Invariants
+
+A document violates the invariant that documents are readable (rdd-0012)
+if it does not start with frontmatter, if its frontmatter is not closed or
+is not valid YAML, or if a required field is missing or has an invalid
+value.

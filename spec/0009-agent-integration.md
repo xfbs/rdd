@@ -4,9 +4,9 @@ depends:
   - id: "0001"
     hash: "0c553a36d518"
   - id: "0006"
-    hash: "7d6e5f60263d"
+    hash: "b44866d07240"
   - id: "0007"
-    hash: "2dd6c728e8ce"
+    hash: "0d95d88a0200"
 ---
 
 # Agents use the CLI through a skill
