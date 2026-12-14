@@ -347,3 +347,123 @@ pub fn saved(out: &mut dyn Write, saved: &crate::author::Saved) -> io::Result<()
     }
     writeln!(out, "{}", saved.path)
 }
+
+/// A document in the graph.
+#[derive(Debug, Serialize)]
+pub struct Node {
+    pub id: Id,
+    /// Whether the document exists. Edges can point at one that does not.
+    pub exists: bool,
+    pub kind: Option<Kind>,
+    pub state: Option<State>,
+    pub title: Option<String>,
+}
+
+/// An edge of the graph, pointing from the upstream document to the one
+/// that depends on it.
+#[derive(Debug, Serialize)]
+pub struct GraphEdge {
+    pub from: Id,
+    pub to: Id,
+    pub state: EdgeState,
+}
+
+/// Everything `graph` prints.
+#[derive(Debug, Serialize)]
+pub struct Graph {
+    pub nodes: Vec<Node>,
+    pub edges: Vec<GraphEdge>,
+}
+
+/// Returns the label of a node: its ID and title.
+fn label(node: &Node) -> String {
+    match (&node.title, node.exists) {
+        (_, false) => format!("{} (missing)", node.id),
+        (title, true) => format!("{} {}", node.id, self::title(title)),
+    }
+}
+
+pub fn mermaid(out: &mut dyn Write, graph: &Graph) -> io::Result<()> {
+    writeln!(out, "flowchart TD")?;
+    for node in &graph.nodes {
+        let label = label(node).replace('"', "#quot;");
+        let (open, close) = match node.kind {
+            Some(Kind::Requirement) => ("([", "])"),
+            Some(Kind::Decision) => ("{{", "}}"),
+            Some(Kind::Specification) | None => ("[", "]"),
+        };
+        writeln!(out, "    n{}{open}\"{label}\"{close}", node.id)?;
+    }
+    for GraphEdge { from, to, state } in &graph.edges {
+        match state {
+            EdgeState::Current => writeln!(out, "    n{from} --> n{to}")?,
+            _ => writeln!(out, "    n{from} -. {state} .-> n{to}")?,
+        }
+    }
+    let missing: Vec<String> = graph
+        .nodes
+        .iter()
+        .filter(|n| !n.exists)
+        .map(|n| format!("n{}", n.id))
+        .collect();
+    if !missing.is_empty() {
+        writeln!(out, "    classDef missing stroke-dasharray: 4 4")?;
+        writeln!(out, "    class {} missing", missing.join(","))?;
+    }
+    Ok(())
+}
+
+pub fn dot(out: &mut dyn Write, graph: &Graph) -> io::Result<()> {
+    let quote = |text: &str| format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""));
+    writeln!(out, "digraph rdd {{")?;
+    writeln!(out, "    node [shape=box];")?;
+    for node in &graph.nodes {
+        let mut attributes = vec![format!("label={}", quote(&label(node)))];
+        match node.kind {
+            Some(Kind::Requirement) => attributes.push("shape=ellipse".into()),
+            Some(Kind::Decision) => attributes.push("shape=hexagon".into()),
+            Some(Kind::Specification) => {}
+            None => attributes.push("style=dashed".into()),
+        }
+        let id = quote(&node.id.to_string());
+        writeln!(out, "    {id} [{}];", attributes.join(", "))?;
+    }
+    for GraphEdge { from, to, state } in &graph.edges {
+        let (from, to) = (quote(&from.to_string()), quote(&to.to_string()));
+        match state {
+            EdgeState::Current => writeln!(out, "    {from} -> {to};")?,
+            _ => writeln!(
+                out,
+                "    {from} -> {to} [style=dashed, label={}];",
+                quote(&state.to_string())
+            )?,
+        }
+    }
+    writeln!(out, "}}")
+}
+
+/// A line of a document that matches a search.
+#[derive(Debug, Serialize)]
+pub struct FoundLine {
+    pub line: usize,
+    pub text: String,
+}
+
+/// A document that matches a search.
+#[derive(Debug, Serialize)]
+pub struct Found {
+    #[serde(flatten)]
+    pub summary: Summary,
+    pub lines: Vec<FoundLine>,
+}
+
+pub fn found(out: &mut dyn Write, found: &[Found]) -> io::Result<()> {
+    for document in found {
+        let Summary { id, title, .. } = &document.summary;
+        writeln!(out, "{id}  {}", self::title(title))?;
+        for FoundLine { line, text } in &document.lines {
+            writeln!(out, "  {line}: {text}")?;
+        }
+    }
+    Ok(())
+}

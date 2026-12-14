@@ -1,0 +1,18 @@
+---
+source: cli/src/tests.rs
+expression: "output(&graph_sample(), &[\"graph\"])"
+---
+flowchart TD
+    n0001(["0001 Purpose"])
+    n0002{{"0002 Use Rust"}}
+    n0003{{"0003 Use axum"}}
+    n0004["0004 Routes"]
+    n0005{{"0005 Say #quot;hi#quot; \ wave"}}
+    n0009["0009 (missing)"]
+    n0001 --> n0002
+    n0001 -. suspect .-> n0003
+    n0002 --> n0003
+    n0003 --> n0004
+    n0009 -. missing .-> n0005
+    classDef missing stroke-dasharray: 4 4
+    class n0009 missing

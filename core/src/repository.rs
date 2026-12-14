@@ -38,6 +38,8 @@ pub struct Entry {
     pub document: Document,
     /// Fingerprint of the body, computed once when the document is loaded.
     pub fingerprint: Fingerprint,
+    /// Line of the file on which the body starts, counted from 1.
+    pub body_line: usize,
 }
 
 impl Entry {
@@ -241,12 +243,13 @@ impl Repository {
                 path.push(README);
             }
             match read_document(&root.join(&path)) {
-                Ok(document) => entries.push(Entry {
+                Ok((document, body_line)) => entries.push(Entry {
                     id,
                     slug: slug.to_owned(),
                     path,
                     layout,
                     fingerprint: document.fingerprint(),
+                    body_line,
                     document,
                 }),
                 Err(error) => malformed.push(Malformed { id, path, error }),
@@ -515,8 +518,13 @@ fn parse_name(stem: &str) -> Option<(Id, &str)> {
 }
 
 /// Reads and parses one document file.
-fn read_document(path: &Path) -> Result<Document, LoadError> {
-    Ok(Document::parse(&fs::read_to_string(path)?)?)
+///
+/// Also returns the line on which the body starts.
+fn read_document(path: &Path) -> Result<(Document, usize), LoadError> {
+    let text = fs::read_to_string(path)?;
+    let document = Document::parse(&text)?;
+    let body = crate::document::split(&text)?.body;
+    Ok((document, text[..body].matches('\n').count() + 1))
 }
 
 #[cfg(test)]
@@ -580,6 +588,8 @@ mod tests {
         assert_eq!(entries[0].layout, Layout::File);
         assert_eq!(entries[0].slug, "root");
         assert_eq!(entries[0].path, Path::new("spec/0001-root.md"));
+        assert_eq!(entries[0].body_line, 4);
+        assert_eq!(entries[1].body_line, 7);
         assert_eq!(entries[2].layout, Layout::Directory);
         assert_eq!(entries[2].path, Path::new("spec/0003-leaf/README.md"));
         assert_eq!(entries[2].document.title().as_deref(), Some("Leaf"));

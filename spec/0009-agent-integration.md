@@ -6,7 +6,7 @@ depends:
   - id: "0006"
     hash: "7d6e5f60263d"
   - id: "0007"
-    hash: "5c201e6b9882"
+    hash: "2dd6c728e8ce"
 ---
 
 # Agents use the CLI through a skill
@@ -28,6 +28,8 @@ use it. There is no MCP server.
 
 - Before editing code, run `rdd governs` on the files involved and read the
   documents it returns.
+- To find the documents about a topic that is not tagged in code, use
+  `rdd search`.
 - Before changing behaviour that a document describes, change the document
   first, then run `rdd impact` and work through the result.
 - After changing a document, run `rdd status`, review each suspect

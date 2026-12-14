@@ -12,8 +12,8 @@ mod write;
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use output::{
-    Changes, Check, Finding, Governing, Impact, Linked, Location, Severity, Show, Status, Summary,
-    Suspect,
+    Changes, Check, Finding, Found, FoundLine, Governing, Graph, GraphEdge, Impact, Linked,
+    Location, Node, Severity, Show, Status, Summary, Suspect,
 };
 use rdd_core::{EdgeState, Entry, Id, Kind, Layout, Problem, Repository, State};
 use std::{
@@ -151,6 +151,16 @@ enum Command {
         #[arg(required = true)]
         ids: Vec<Id>,
     },
+    /// Print the dependency graph.
+    Graph {
+        #[arg(long, value_enum, default_value_t = GraphFormat::Mermaid)]
+        format: GraphFormat,
+    },
+    /// Find documents that contain every word of a query.
+    Search {
+        #[arg(required = true)]
+        query: Vec<String>,
+    },
     /// List what needs attention.
     Status {
         /// Also list documents that are not implemented yet.
@@ -166,6 +176,13 @@ enum Command {
         #[arg(long)]
         allow_changed: bool,
     },
+}
+
+/// Text format of the graph.
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+enum GraphFormat {
+    Mermaid,
+    Dot,
 }
 
 /// What a command uses from its surroundings, so that tests can replace it.
@@ -338,6 +355,31 @@ impl Options {
             Command::Implement { ids } => {
                 self.print_changes(out, write::implement(&repository, ids)?)?;
             }
+            Command::Graph { format } => {
+                let graph = graph(&repository);
+                let render = match format {
+                    GraphFormat::Mermaid => output::mermaid,
+                    GraphFormat::Dot => output::dot,
+                };
+                self.print(out, &graph, render)?;
+            }
+            Command::Search { query } => {
+                let found: Vec<Found> = rdd_core::search(&repository, &query.join(" "))
+                    .into_iter()
+                    .map(|hit| Found {
+                        summary: Summary::new(&repository, hit.entry),
+                        lines: hit
+                            .lines
+                            .into_iter()
+                            .map(|(line, text)| FoundLine {
+                                line,
+                                text: text.to_owned(),
+                            })
+                            .collect(),
+                    })
+                    .collect();
+                self.print(out, &found[..], output::found)?;
+            }
             Command::Status { planned } => {
                 let status = status(&repository, *planned);
                 self.print(out, &status, output::status)?;
@@ -479,6 +521,41 @@ fn governs(repository: &Repository, dir: &Path, paths: &[PathBuf]) -> Result<Vec
         }
     });
     Ok(governing.collect())
+}
+
+/// Collects the nodes and edges of the graph.
+fn graph(repository: &Repository) -> Graph {
+    let mut nodes: BTreeMap<Id, Node> = BTreeMap::new();
+    let mut edges = Vec::new();
+    for entry in repository.entries() {
+        nodes.entry(entry.id).or_insert_with(|| Node {
+            id: entry.id,
+            exists: true,
+            kind: Some(entry.document.metadata.kind),
+            state: Some(entry.state()),
+            title: entry.document.title(),
+        });
+        for edge in repository.edges(entry) {
+            edges.push(GraphEdge {
+                from: edge.id,
+                to: entry.id,
+                state: edge.state,
+            });
+        }
+    }
+    for edge in &edges {
+        nodes.entry(edge.from).or_insert(Node {
+            id: edge.from,
+            exists: false,
+            kind: None,
+            state: None,
+            title: None,
+        });
+    }
+    Graph {
+        nodes: nodes.into_values().collect(),
+        edges,
+    }
 }
 
 /// Collects what `status` prints.

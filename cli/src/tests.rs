@@ -858,3 +858,63 @@ fn renumber_refuses_taken_ids() {
     );
     assert_eq!(names(&dir).len(), 4);
 }
+
+/// The sample repository with an edge to a document that does not exist and
+/// a title that needs escaping.
+fn graph_sample() -> TempDir {
+    let dir = sample();
+    let title = r#"Say "hi" \ wave"#;
+    write(
+        &dir,
+        "spec/0005-quote.md",
+        &text("decision", title, None, &[("0009", "000000000000")]),
+    );
+    dir
+}
+
+#[test]
+fn graph_mermaid() {
+    insta::assert_snapshot!(output(&graph_sample(), &["graph"]));
+}
+
+#[test]
+fn graph_dot() {
+    insta::assert_snapshot!(output(&graph_sample(), &["graph", "--format", "dot"]));
+}
+
+#[test]
+fn graph_json() {
+    let json = output(&graph_sample(), &["graph", "--json"]);
+    let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(value["nodes"].as_array().unwrap().len(), 6);
+    assert_eq!(value["nodes"][5]["exists"], false);
+    assert_eq!(
+        value["edges"][1],
+        serde_json::json!({"from": "0001", "to": "0003", "state": "suspect"})
+    );
+}
+
+#[test]
+fn search() {
+    let dir = sample();
+    write(
+        &dir,
+        "spec/0003-framework.md",
+        &text("decision", "Use axum", None, &[]).replace(
+            "# Use axum\n",
+            "# Use axum\n\nWe use AXUM for routing.\nRouting is fast.\n",
+        ),
+    );
+    insta::assert_snapshot!(output(&dir, &["search", "axum", "ROUTING"]), @r"
+    0003  Use axum
+      5: # Use axum
+      7: We use AXUM for routing.
+      8: Routing is fast.
+    ");
+    assert_eq!(
+        output(&dir, &["search", "routes"]),
+        "0004  Routes\n  9: # Routes\n"
+    );
+    assert_eq!(output(&dir, &["search", "nothing", "like", "this"]), "");
+    assert!(Options::try_parse_from(["rdd", "search"]).is_err());
+}

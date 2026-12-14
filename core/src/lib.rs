@@ -15,6 +15,7 @@ mod id;
 mod reference;
 mod renumber;
 mod repository;
+mod search;
 
 pub use author::{
     AuthorError, complete, document_path, is_valid_slug, named_path, new_document, replace_body,
@@ -30,3 +31,4 @@ pub use renumber::{RenumberError, Renumbering, Rewrite};
 pub use repository::{
     Edge, EdgeState, Entry, Error, Layout, LoadError, Malformed, Problem, Repository, SPEC_DIR,
 };
+pub use search::{Hit, search};
