@@ -4,7 +4,7 @@
 //! this module render the same values for people.
 
 use rdd_core::{EdgeState, Entry, Fingerprint, Id, Kind, Repository, State};
-use serde::{Serialize, Serializer};
+use serde::Serialize;
 use std::io::{self, Write};
 
 /// One line about a document, as printed in listings.
@@ -35,7 +35,6 @@ impl Summary {
 #[derive(Debug, Serialize)]
 pub struct Linked {
     pub id: Id,
-    #[serde(serialize_with = "edge_state")]
     pub state: EdgeState,
     pub title: Option<String>,
 }
@@ -100,10 +99,6 @@ impl Check {
         let problems = self.problems.iter();
         problems.filter(|p| p.severity == severity).count()
     }
-}
-
-fn edge_state<S: Serializer>(state: &EdgeState, serializer: S) -> Result<S::Ok, S::Error> {
-    serializer.serialize_str(state.as_str())
 }
 
 /// Returns the title, or a placeholder for a document without one.

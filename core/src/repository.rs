@@ -1,6 +1,7 @@
 //! Loading of all documents in a repository and queries over their graph.
 
 use crate::{Document, Fingerprint, Id, ParseError, State};
+use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt, fs, io,
@@ -65,7 +66,9 @@ pub enum Error {
 
 /// Whether an edge is up to date with the document it points at.
 // rdd: 0004
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, strum::Display)]
+#[serde(rename_all = "lowercase")]
+#[strum(serialize_all = "lowercase")]
 pub enum EdgeState {
     /// The upstream document has the fingerprint recorded on the edge.
     Current,
@@ -74,23 +77,6 @@ pub enum EdgeState {
     Suspect,
     /// The upstream document does not exist.
     Missing,
-}
-
-impl EdgeState {
-    /// Returns the name of the state.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Current => "current",
-            Self::Suspect => "suspect",
-            Self::Missing => "missing",
-        }
-    }
-}
-
-impl fmt::Display for EdgeState {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.pad(self.as_str())
-    }
 }
 
 /// An edge of a document together with its derived state.

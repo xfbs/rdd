@@ -11,9 +11,7 @@ mod fingerprint;
 mod id;
 mod repository;
 
-pub use document::{
-    Dependency, Document, Kind, Metadata, ParseError, ParseKindError, ParseStateError, State,
-};
+pub use document::{Dependency, Document, Kind, Metadata, ParseError, ParseNameError, State};
 pub use fingerprint::{Fingerprint, ParseFingerprintError};
 pub use id::{Id, ParseIdError};
 pub use repository::{

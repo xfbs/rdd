@@ -3,53 +3,40 @@
 
 use crate::{Fingerprint, Id};
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
-use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fmt, str::FromStr};
+use serde::{Deserialize, Serialize, de::IntoDeserializer};
+use std::{collections::BTreeMap, str::FromStr};
 
 /// Line that opens and closes the frontmatter.
 const DELIMITER: &str = "---";
 
 /// Classification of a document.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Serialize,
+    Deserialize,
+    strum::Display,
+    strum::VariantArray,
+)]
 #[serde(rename_all = "lowercase")]
+#[strum(serialize_all = "lowercase")]
 pub enum Kind {
     Requirement,
     Decision,
     Specification,
 }
 
-impl Kind {
-    /// Returns the name of the kind as written in frontmatter.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Requirement => "requirement",
-            Self::Decision => "decision",
-            Self::Specification => "specification",
-        }
-    }
-}
-
-impl fmt::Display for Kind {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.pad(self.as_str())
-    }
-}
-
-/// Error returned when a string does not name a kind.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("unknown kind `{0}`: expected `requirement`, `decision` or `specification`")]
-pub struct ParseKindError(String);
-
 impl FromStr for Kind {
-    type Err = ParseKindError;
+    type Err = ParseNameError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "requirement" => Ok(Self::Requirement),
-            "decision" => Ok(Self::Decision),
-            "specification" => Ok(Self::Specification),
-            _ => Err(ParseKindError(s.to_owned())),
-        }
+        parse_name(s)
     }
 }
 
@@ -58,47 +45,46 @@ impl FromStr for Kind {
 /// The state is derived from the `implemented` field and the current
 /// fingerprint. It is never stored.
 // rdd: 0010
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Serialize,
+    Deserialize,
+    strum::Display,
+    strum::VariantArray,
+)]
 #[serde(rename_all = "lowercase")]
+#[strum(serialize_all = "lowercase")]
 pub enum State {
     Planned,
     Implemented,
     Changed,
 }
 
-impl State {
-    /// Returns the name of the state.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Planned => "planned",
-            Self::Implemented => "implemented",
-            Self::Changed => "changed",
-        }
-    }
-}
-
-impl fmt::Display for State {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.pad(self.as_str())
-    }
-}
-
-/// Error returned when a string does not name a state.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("unknown state `{0}`: expected `planned`, `implemented` or `changed`")]
-pub struct ParseStateError(String);
-
 impl FromStr for State {
-    type Err = ParseStateError;
+    type Err = ParseNameError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "planned" => Ok(Self::Planned),
-            "implemented" => Ok(Self::Implemented),
-            "changed" => Ok(Self::Changed),
-            _ => Err(ParseStateError(s.to_owned())),
-        }
+        parse_name(s)
     }
+}
+
+/// Error returned when a string does not name a variant.
+///
+/// This is the error that serde reports for an unknown variant, so that a
+/// name is rejected with the same message on the command line as in
+/// frontmatter.
+pub type ParseNameError = serde::de::value::Error;
+
+/// Parses the name of a variant the way serde reads it from frontmatter.
+fn parse_name<'de, T: Deserialize<'de>>(name: &'de str) -> Result<T, ParseNameError> {
+    T::deserialize(name.into_deserializer())
 }
 
 /// Edge from a document to a document it depends on.
@@ -228,6 +214,7 @@ fn split_line(text: &str) -> (&str, &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use strum::VariantArray as _;
 
     const EXAMPLE: &str = "\
 ---
@@ -333,13 +320,19 @@ Body text.
 
     #[test]
     fn kind_and_state_names_round_trip() {
-        for kind in [Kind::Requirement, Kind::Decision, Kind::Specification] {
-            assert_eq!(kind.to_string().parse(), Ok(kind));
+        for &kind in Kind::VARIANTS {
+            assert_eq!(kind.to_string().parse::<Kind>().unwrap(), kind);
         }
-        for state in [State::Planned, State::Implemented, State::Changed] {
-            assert_eq!(state.to_string().parse(), Ok(state));
+        for &state in State::VARIANTS {
+            assert_eq!(state.to_string().parse::<State>().unwrap(), state);
         }
-        assert!("draft".parse::<Kind>().is_err());
-        assert!("draft".parse::<State>().is_err());
+        assert_eq!(
+            "draft".parse::<Kind>().unwrap_err().to_string(),
+            "unknown variant `draft`, expected one of `requirement`, `decision`, `specification`"
+        );
+        assert_eq!(
+            "draft".parse::<State>().unwrap_err().to_string(),
+            "unknown variant `draft`, expected one of `planned`, `implemented`, `changed`"
+        );
     }
 }
