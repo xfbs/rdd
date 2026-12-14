@@ -13,6 +13,7 @@ mod edit;
 mod fingerprint;
 mod id;
 mod reference;
+mod renumber;
 mod repository;
 
 pub use author::{
@@ -25,6 +26,7 @@ pub use edit::{EditError, update, update_file};
 pub use fingerprint::{Fingerprint, ParseFingerprintError};
 pub use id::{Id, ParseIdError};
 pub use reference::{Reference, find as find_references, find_in_prose};
+pub use renumber::{RenumberError, Renumbering, Rewrite};
 pub use repository::{
     Edge, EdgeState, Entry, Error, Layout, LoadError, Malformed, Problem, Repository, SPEC_DIR,
 };

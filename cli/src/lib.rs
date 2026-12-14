@@ -70,6 +70,19 @@ enum Command {
         #[arg(long)]
         stdin: bool,
     },
+    /// Delete a document that nothing references any more.
+    Remove {
+        id: Id,
+        /// Also remove every document that depends on it.
+        #[arg(long)]
+        recursive: bool,
+    },
+    /// Move a document to a new ID and rewrite every reference to it.
+    Renumber {
+        old: Id,
+        /// The new ID. Without it, the next free ID is used.
+        new: Option<Id>,
+    },
     /// Rename files so that their slugs match the titles again.
     Reslug { ids: Vec<Id> },
     /// List documents.
@@ -291,6 +304,12 @@ impl Options {
             Command::Edit { id, stdin } => {
                 let saved = author::edit(&repository, env, *id, *stdin)?;
                 self.print(out, &saved, output::saved)?;
+            }
+            Command::Remove { id, recursive } => {
+                self.print_changes(out, write::remove(&repository, *id, *recursive)?)?;
+            }
+            Command::Renumber { old, new } => {
+                self.print_changes(out, write::renumber(&repository, *old, *new)?)?;
             }
             Command::Reslug { ids } => {
                 self.print_changes(out, author::reslug(&repository, ids)?)?;

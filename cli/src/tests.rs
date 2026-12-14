@@ -743,3 +743,118 @@ fn reslug_refuses_conflicts_and_invalid_slugs() {
         "cannot rename 0005: slug `../escape` may only contain lowercase letters, digits and single hyphens"
     );
 }
+
+#[test]
+fn remove_leaf() {
+    let dir = sample();
+    assert_eq!(
+        output(&dir, &["remove", "4"]),
+        "0004: removed `spec/0004-routes.md`\n"
+    );
+    assert_eq!(
+        names(&dir),
+        ["0001-purpose.md", "0002-language.md", "0003-framework.md"]
+    );
+}
+
+#[test]
+fn remove_refuses_while_referenced() {
+    let dir = tagged();
+    write(
+        &dir,
+        "spec/0005-notes.md",
+        concat!("---\nkind: decision\n---\n# Notes\n\nSee rdd", "-0004.\n"),
+    );
+    insta::assert_snapshot!(error(&dir, &["remove", "3"]), @r"
+    cannot remove 0003, because:
+      0004 depends on 0003
+      src/http/routes.rs:2 is tagged with 0003
+      src/http/server.rs:1 is tagged with 0003
+    With --recursive, the documents that depend on it are removed as well.
+    ");
+    insta::assert_snapshot!(error(&dir, &["remove", "3", "--recursive"]), @r"
+    cannot remove 0003, because:
+      0005 mentions 0004 in its body
+      src/http/routes.rs:2 is tagged with 0003
+      src/http/routes.rs:2 is tagged with 0004
+      src/http/server.rs:1 is tagged with 0003
+    ");
+    assert_eq!(names(&dir).len(), 5);
+}
+
+#[test]
+fn remove_recursive() {
+    let dir = sample();
+    write(&dir, "spec/0003-framework/diagram.svg", "<svg/>");
+    fs::rename(
+        dir.path().join("spec/0003-framework.md"),
+        dir.path().join("spec/0003-framework/README.md"),
+    )
+    .unwrap();
+    insta::assert_snapshot!(output(&dir, &["remove", "2", "--recursive"]), @r"
+    0002: removed `spec/0002-language.md`
+    0003: removed `spec/0003-framework`
+    0004: removed `spec/0004-routes.md`
+    ");
+    assert_eq!(names(&dir), ["0001-purpose.md"]);
+}
+
+#[test]
+fn remove_refuses_with_malformed_documents() {
+    let dir = sample();
+    write(&dir, "spec/0005-broken.md", "broken");
+    assert_eq!(
+        error(&dir, &["remove", "4"]),
+        "`spec/0005-broken.md` cannot be parsed, so it is unknown whether it references 0004"
+    );
+}
+
+#[test]
+fn renumber() {
+    let dir = tagged();
+    write(
+        &dir,
+        "spec/0005-notes.md",
+        concat!("---\nkind: decision\n---\n# Notes\n\nSee rdd", "-0003.\n"),
+    );
+    run(&dir, &["ack", "3"]);
+    let before: Vec<String> = output(&dir, &["status"])
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    insta::assert_snapshot!(output(&dir, &["renumber", "3", "30"]), @r"
+    0030: rewrote 1 reference in `spec/0004-routes.md`
+    0030: rewrote 1 reference in `spec/0005-notes.md`
+    0030: rewrote 1 reference in `src/http/routes.rs`
+    0030: rewrote 1 reference in `src/http/server.rs`
+    0030: renamed `spec/0003-framework.md` to `spec/0030-framework.md`
+    ");
+    assert!(names(&dir).contains(&"0030-framework.md".to_owned()));
+    assert!(read(&dir, "0004-routes.md").contains("  - id: \"0030\"\n"));
+    assert_eq!(output(&dir, &["refs", "30"]).lines().count(), 2);
+    // Renumbering changes no meaning, so nothing becomes suspect or changed.
+    let after: Vec<String> = output(&dir, &["status"])
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(after, before);
+}
+
+#[test]
+fn renumber_to_next_free_id() {
+    let dir = sample();
+    let output = output(&dir, &["renumber", "1"]);
+    assert!(output.ends_with("0005: renamed `spec/0001-purpose.md` to `spec/0005-purpose.md`\n"));
+    let (clean, _) = run(&dir, &["check", "--allow-suspect", "--allow-changed"]);
+    assert!(clean);
+}
+
+#[test]
+fn renumber_refuses_taken_ids() {
+    let dir = sample();
+    assert_eq!(
+        error(&dir, &["renumber", "1", "2"]),
+        "ID 0002 is already taken"
+    );
+    assert_eq!(names(&dir).len(), 4);
+}

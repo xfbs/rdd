@@ -7,7 +7,8 @@
 
 use crate::{find, output::Change};
 use anyhow::{Context, Result, bail};
-use rdd_core::{Dependency, EdgeState, Entry, Id, Kind, Metadata, Repository};
+use rdd_core::{Dependency, EdgeState, Entry, Id, Kind, Layout, Metadata, Renumbering, Repository};
+use std::{collections::BTreeSet, fs};
 
 /// The new metadata of a document and a description of each change.
 struct Planned<'a> {
@@ -192,4 +193,110 @@ pub fn set_kind(repository: &Repository, id: Id, kind: Kind) -> Result<Vec<Chang
             .push(format!("kind changed from {old} to {kind}"));
     }
     apply(repository, vec![planned])
+}
+
+/// Removes a document, and with `recursive` everything that depends on it.
+///
+/// Refuses, and lists what is in the way, if anything outside the removed
+/// set still references a removed document.
+// rdd: 0003
+pub fn remove(repository: &Repository, id: Id, recursive: bool) -> Result<Vec<Change>> {
+    let mut removed = vec![writable(repository, id)?];
+    if recursive {
+        for dependent in repository.downstream(id, true) {
+            if dependent.id != id {
+                removed.push(writable(repository, dependent.id)?);
+            }
+        }
+    }
+    if let Some(malformed) = repository.malformed().first() {
+        bail!(
+            "`{}` cannot be parsed, so it is unknown whether it references {id}",
+            malformed.path.display()
+        );
+    }
+    let ids: BTreeSet<Id> = removed.iter().map(|entry| entry.id).collect();
+
+    let mut blockers = Vec::new();
+    for other in repository.entries() {
+        if ids.contains(&other.id) {
+            continue;
+        }
+        let depends = other.document.metadata.depends.iter().map(|d| d.id);
+        for target in depends.filter(|target| ids.contains(target)) {
+            blockers.push(format!("{} depends on {target}", other.id));
+        }
+        let mentioned: BTreeSet<Id> = other.document.references().iter().map(|r| r.id).collect();
+        for target in mentioned.intersection(&ids) {
+            blockers.push(format!("{} mentions {target} in its body", other.id));
+        }
+    }
+    let tags = repository.code_tags().iter();
+    for tag in tags.filter(|tag| ids.contains(&tag.id)) {
+        let (path, line) = (tag.path.display(), tag.line);
+        blockers.push(format!("{path}:{line} is tagged with {}", tag.id));
+    }
+    if !blockers.is_empty() {
+        let mut message = format!("cannot remove {id}, because:");
+        for blocker in &blockers {
+            message.push_str(&format!("\n  {blocker}"));
+        }
+        let dependents = !repository.downstream(id, false).is_empty();
+        if !recursive && dependents {
+            message.push_str(
+                "\nWith --recursive, the documents that depend on it are removed as well.",
+            );
+        }
+        bail!(message);
+    }
+
+    let mut changes = Vec::new();
+    for entry in removed {
+        let named = rdd_core::named_path(entry);
+        let path = repository.root().join(&named);
+        let result = match entry.layout {
+            Layout::File => fs::remove_file(&path),
+            Layout::Directory => fs::remove_dir_all(&path),
+        };
+        result.with_context(|| format!("cannot remove `{}`", named.display()))?;
+        changes.push(Change {
+            id: entry.id,
+            path: entry.path.display().to_string(),
+            description: format!("removed `{}`", named.display()),
+        });
+    }
+    Ok(changes)
+}
+
+/// Moves a document to a new ID, or to the next free one.
+// rdd: 0003
+pub fn renumber(repository: &Repository, old: Id, new: Option<Id>) -> Result<Vec<Change>> {
+    let new = new.unwrap_or_else(|| repository.next_id());
+    let plan = Renumbering::plan(repository, old, new)?;
+    plan.apply(repository.root())
+        .context("renumbering failed part way, review the changes with `git status`")?;
+    let mut changes = Vec::new();
+    for rewrite in plan.documents.iter().chain(&plan.code) {
+        if rewrite.references > 0 {
+            changes.push(Change {
+                id: new,
+                path: rewrite.path.display().to_string(),
+                description: format!(
+                    "rewrote {} in `{}`",
+                    match rewrite.references {
+                        1 => "1 reference".to_owned(),
+                        count => format!("{count} references"),
+                    },
+                    rewrite.path.display()
+                ),
+            });
+        }
+    }
+    let (from, to) = &plan.rename;
+    changes.push(Change {
+        id: new,
+        path: to.display().to_string(),
+        description: format!("renamed `{}` to `{}`", from.display(), to.display()),
+    });
+    Ok(changes)
 }

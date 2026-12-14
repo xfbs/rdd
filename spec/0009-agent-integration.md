@@ -6,7 +6,7 @@ depends:
   - id: "0006"
     hash: "7d6e5f60263d"
   - id: "0007"
-    hash: "e1779e7fec53"
+    hash: "5c201e6b9882"
 ---
 
 # Agents use the CLI through a skill
