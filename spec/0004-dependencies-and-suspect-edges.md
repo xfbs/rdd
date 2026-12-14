@@ -1,13 +1,13 @@
 ---
 kind: specification
-implemented: "4513b17a0680"
+implemented: "62980bad4f4d"
 depends:
   - id: "0001"
-    hash: "f385ec6bf5b7"
+    hash: "069cd4b171bd"
   - id: "0002"
-    hash: "72558f668ea3"
+    hash: "a890bcb119a9"
   - id: "0012"
-    hash: "7715867b53a2"
+    hash: "7ca957323cda"
 ---
 
 # Dependencies and suspect edges
@@ -24,10 +24,9 @@ depends:
     hash: "3f9a2c1b7d04"
 ```
 
-- `id` is the upstream document.
-- `hash` is the fingerprint of the upstream document at the time the
-  downstream document was last reviewed against it. It is missing on an edge
-  that was written by hand and never reviewed.
+`id` is the upstream document. `hash` is the fingerprint of the upstream
+document at the time the downstream document was last reviewed against it.
+It is missing on an edge that was written by hand and never reviewed.
 
 The graph must be acyclic.
 
@@ -43,16 +42,15 @@ created in the same commit as their dependents.
 4. Compute SHA-256 of the UTF-8 bytes.
 5. Take the first 12 hexadecimal characters, lowercase.
 
-Frontmatter is excluded, so changes to frontmatter, such as re-stamping edges, do not
-alter a document's fingerprint. Attachments are excluded.
+Frontmatter is excluded, so changes to frontmatter, such as stamping edges,
+do not alter the fingerprint of a document. Attachments are excluded too.
 
 ## Suspect edges
 
 An edge is **suspect** when the upstream document's current fingerprint
-differs from the edge's `hash` value, or when the edge has no `hash`. A
-document with at least one suspect
-edge is a suspect document: something it depends on has changed since it
-was last reviewed.
+differs from the `hash` of the edge, or when the edge has no `hash`. A
+document with at least one suspect edge is a suspect document: something it
+depends on has changed since it was last reviewed.
 
 Suspicion is derived on every run and never stored.
 
@@ -65,12 +63,10 @@ current fingerprint. It does not change the downstream body.
 ## Propagation
 
 A change marks only direct dependents as suspect. Propagation continues one
-step at a time, driven by review:
-
-- If reviewing a suspect document leads to a change in its body, its own
-  fingerprint changes and its dependents become suspect.
-- If the document still holds as written, it is acknowledged unchanged and
-  the wave stops there.
+step at a time, driven by review. If reviewing a suspect document leads to a
+change in its body, its own fingerprint changes and its dependents become
+suspect. If it still holds as written, it is acknowledged unchanged and the
+propagation stops there.
 
 The full set of documents that could be affected by a change is the
 transitive downstream closure. The tool must be able to report it.

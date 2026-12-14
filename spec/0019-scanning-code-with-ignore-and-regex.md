@@ -1,11 +1,11 @@
 ---
 kind: decision
-implemented: "24411ff20d85"
+implemented: "1b9cd907b75e"
 depends:
   - id: "0006"
-    hash: "93f9c4f6e62b"
+    hash: "226342b3effc"
   - id: "0008"
-    hash: "b9a13a4dc976"
+    hash: "407bd4e6d5f5"
 ---
 
 # Scanning code with ignore and regex
@@ -14,22 +14,20 @@ depends:
 
 Code tags (rdd-0006) are found by walking the repository with the ignore
 crate and matching each text file against the tag pattern with the regex
-crate.
-
-The walker is configured to read `.gitignore` files without requiring a git
-repository, to read `.rddignore` files as additional ignore files, to visit
-hidden files, and to skip `spec/`, `.git/` and the installed skill. Files
-with a NUL byte in their first 8 KiB are treated as binary and skipped.
+crate. The walker reads `.gitignore` files without requiring a git
+repository, reads `.rddignore` files as additional ignore files, and visits
+hidden files. The directories that the scan skips are filtered out of the
+walk.
 
 ## Rationale
 
-- ignore is the walker used by ripgrep. It implements gitignore semantics
-  fully, including nested files and negation, and supports custom ignore
-  file names (rdd-0008).
-- The regex crate runs in linear time, so no file can make a scan slow.
+ignore is the walker that ripgrep uses. It implements gitignore semantics
+fully, including nested files and negation, and supports custom ignore file
+names (rdd-0008). The regex crate runs in linear time, so no file can make a
+scan slow.
 
 ## Alternatives considered
 
-- **`git grep`**: fast, but needs git and misses untracked files.
-- **walkdir with a hand-written gitignore matcher**: gitignore semantics are
-  subtle, and getting them wrong would report or miss tags.
+`git grep` is fast, but needs git and misses untracked files. walkdir with a
+hand-written gitignore matcher would have to get subtle semantics right, and
+getting them wrong would report or miss tags.

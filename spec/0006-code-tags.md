@@ -1,13 +1,13 @@
 ---
 kind: specification
-implemented: "93f9c4f6e62b"
+implemented: "226342b3effc"
 depends:
   - id: "0001"
-    hash: "f385ec6bf5b7"
+    hash: "069cd4b171bd"
   - id: "0003"
-    hash: "bf1168b1011f"
+    hash: "28f6fa519021"
   - id: "0012"
-    hash: "7715867b53a2"
+    hash: "7ca957323cda"
 ---
 
 # Code tags
@@ -93,10 +93,15 @@ document as the checklist.
 
 ## Guidance
 
-Tag code where a document meaningfully constrains it and a future editor
-would need to know. Do not tag every file.
+Every source file follows from some document, and so does every
+configuration file that shapes how the system is built, such as a build
+manifest. Each of them should carry a tag. One without a tag is a sign that
+a document is missing or that the tag was forgotten. Other files, such as
+licenses, prose documentation, ignore lists and generated files, need none.
 
-Tag the most specific documents that constrain the code, not the documents
-they build on. Code reached through the dependents of a document is still
-affected by it: the impact of a change follows the graph, and includes the
-code tagged with every transitive dependent.
+A tag names the documents that are relevant to the file, and the most
+specific of them: a decision on how the code is built rather than the
+specification it implements, and a specification rather than the
+requirement behind it. Code reached through the dependents of a document
+is still affected by it: the impact of a change follows the graph, and
+includes the code tagged with every transitive dependent.

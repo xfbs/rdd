@@ -1,11 +1,11 @@
 ---
 kind: decision
-implemented: "f6b54b699f76"
+implemented: "40d89c7c9312"
 depends:
   - id: "0004"
-    hash: "4513b17a0680"
+    hash: "62980bad4f4d"
   - id: "0008"
-    hash: "b9a13a4dc976"
+    hash: "407bd4e6d5f5"
 ---
 
 # Fingerprints with sha2
@@ -18,14 +18,13 @@ of the digest and prints them as 12 lowercase hexadecimal characters.
 
 ## Rationale
 
-- sha2 is the standard pure-Rust implementation, with no system library to
-  link against (rdd-0008).
-- A type of its own makes it impossible to confuse a fingerprint with an
-  ID or with other strings, and keeps parsing and printing in one place.
+sha2 is the standard pure-Rust implementation, with no system library to
+link against (rdd-0008). A type of its own keeps a fingerprint from being
+confused with an ID or another string, and keeps parsing and printing in one
+place.
 
 ## Alternatives considered
 
-- **Hashing with git**: would make fingerprints depend on git, which the
-  fingerprint is defined not to.
-- **A faster non-cryptographic hash**: documents are small, so speed does
-  not matter, and SHA-256 is easy to reproduce with standard tools.
+Hashing with git would make fingerprints depend on git, which they are
+defined not to. A faster non-cryptographic hash gains nothing, because
+documents are small, and SHA-256 is easy to reproduce with standard tools.

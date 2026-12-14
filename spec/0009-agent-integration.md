@@ -1,11 +1,11 @@
 ---
 kind: decision
-implemented: "8f394467e650"
+implemented: "40f1956c2b91"
 depends:
   - id: "0001"
-    hash: "f385ec6bf5b7"
+    hash: "069cd4b171bd"
   - id: "0006"
-    hash: "93f9c4f6e62b"
+    hash: "226342b3effc"
   - id: "0007"
     hash: "e783787d4f23"
 ---
@@ -14,55 +14,47 @@ depends:
 
 ## Decision
 
-Coding agents interact with the graph through the `rdd` CLI and its `--json`
+Coding agents work with the graph through the `rdd` CLI and its `--json`
 output. A skill teaches the agent when and how to use it. There is no MCP
 server.
 
 The skill is embedded in the `rdd` binary, so that it always describes the
 commands of the version that installs it. Its source is
-`cli/skills/rdd/SKILL.md`. It is installed into one of two places:
-
-- a project, at `.claude/skills/rdd/SKILL.md` below the repository root,
-  where it is committed, so that everyone working on the project gets the
-  version that matches it,
-- a user, at `skills/rdd/SKILL.md` below the Claude configuration directory,
-  which is `$CLAUDE_CONFIG_DIR` or else `~/.claude`, for every project at
-  once.
-
-Installing again replaces the installed copy, which is how it is updated
-after upgrading `rdd`.
+`cli/skills/rdd/SKILL.md`. It is installed either into a project, at
+`.claude/skills/rdd/SKILL.md` below the repository root, where it is
+committed so that everyone working on the project gets the matching version,
+or for a user, at `skills/rdd/SKILL.md` below the Claude configuration
+directory, which is `$CLAUDE_CONFIG_DIR` or else `~/.claude`. Installing
+again replaces the installed copy, which is how it is updated after
+upgrading `rdd`.
 
 ## Rationale
 
-- The tool is local to a repository and stateless. An agent that can run
-  shell commands can already do everything. An MCP server would add a
-  process to run and configure without adding capability.
-- One interface serves humans, agents and CI.
+The tool is local to a repository and stateless. An agent that can run
+shell commands can already do everything, so an MCP server would add a
+process to run and configure without adding capability. One interface
+serves people, agents and CI.
 
 ## What the skill instructs
 
-- Decide whether a change needs a document, by the scope that the purpose
-  of the tool sets out (rdd-0001). Refactors, and bug fixes that keep the
-  documented behaviour, do not.
-- Before editing code, run `rdd governs` on the files involved and read the
-  documents it returns.
-- To find the documents about a topic that is not tagged in code, use
-  `rdd search`.
-- If a change contradicts a document, treat the document as the source of
-  truth. Change the document first, or ask the user which one is right.
-- Before changing behaviour that a document describes, change the document
-  first, then run `rdd impact` and work through the result.
-- After changing a document, run `rdd status`, review each suspect
-  dependent, and either update it or acknowledge it. Only acknowledge a
-  document after reading it against the change, and ask the user when unsure.
-- Edit document bodies directly, but change frontmatter only with commands,
-  because the hashes in it are computed by the tool.
-- When writing code that a document meaningfully constrains, add a code tag.
-- When writing files that contain text in tag syntax without being governed
-  by the documents it names, such as test fixtures, list them in
-  `.rddignore`.
-- When the code matches a `planned` or `changed` document, run
-  `rdd implement` on it.
-- Never remove a document by deleting its file. Use `rdd remove`.
-- Run `rdd check` before finishing, and fix what it reports instead of
-  downgrading it with `--allow-suspect` or `--allow-changed`.
+The skill teaches the workflow of this tool, with three rules that always
+hold. No change to what the system does or how it is built is made without
+first changing the document that governs it, within the scope that the
+purpose of the tool sets out (rdd-0001). `rdd check` passes. Every document
+is implemented when the work is finished, unless the user asked to leave one
+planned.
+
+A change in scope follows one workflow. The agent finds and reads the
+relevant documents, clarifies the request with the user and offers options,
+plans the document changes and their impact, and presents them to the user.
+It waits for approval before changing anything else. It then brings the
+documents in order, implements the change, and marks the documents
+implemented. A change found to be needed later, in a dependent or during
+implementation, goes back to the user for approval.
+
+The skill also teaches how to review dependents, acknowledging one only
+after reading it against the change, how to write documents in a short and
+focused style, and how to tag code with the most specific documents. It
+instructs agents to change frontmatter and remove documents only with
+commands, and never to hide problems with `.rddignore` or the options that
+downgrade them to warnings.

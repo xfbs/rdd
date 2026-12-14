@@ -1,11 +1,11 @@
 ---
 kind: decision
-implemented: "6f85d0d0b913"
+implemented: "1fa916788223"
 depends:
   - id: "0007"
     hash: "e783787d4f23"
   - id: "0008"
-    hash: "b9a13a4dc976"
+    hash: "407bd4e6d5f5"
 ---
 
 # Command-line parsing with clap
@@ -18,16 +18,14 @@ become the help text.
 
 ## Rationale
 
-- clap is the de facto standard for command-line parsing in Rust
-  (rdd-0008), and is maintained.
-- The derive API keeps each command, its arguments and its help text in one
-  place, so they cannot drift apart.
-- It generates usage errors and help, and exposes the parsed command
-  structure, which the grouped help output uses.
+clap is the standard library for command-line parsing in Rust (rdd-0008),
+and it is maintained. The derive API keeps each command, its arguments and
+its help text in one place, so they cannot drift apart. clap generates usage
+errors and help, and exposes the structure of the parsed commands, which the
+grouped help output uses.
 
 ## Alternatives considered
 
-- **argh** and **pico-args**: smaller and faster to compile, but with less
-  complete help and error messages.
-- **Parsing by hand**: no dependency, but every command would need its own
-  validation and help text.
+argh and pico-args are smaller and faster to compile, but give less complete
+help and error messages. Parsing by hand needs no dependency, but every
+command would need its own validation and help text.

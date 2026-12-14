@@ -1,15 +1,15 @@
 ---
 kind: decision
-implemented: "444e3ae11346"
+implemented: "3e14e67bec6f"
 depends:
   - id: "0002"
-    hash: "72558f668ea3"
+    hash: "a890bcb119a9"
   - id: "0004"
-    hash: "4513b17a0680"
+    hash: "62980bad4f4d"
   - id: "0010"
-    hash: "13b340cb2d33"
+    hash: "16fe3f44be08"
   - id: "0008"
-    hash: "b9a13a4dc976"
+    hash: "407bd4e6d5f5"
 ---
 
 # Frontmatter with serde, rewritten field by field
@@ -33,15 +33,14 @@ unambiguous.
 
 ## Rationale
 
-- Serialising again would drop comments, reorder keys and change quoting
-  that the author chose, in a file that people edit by hand.
-- Parsing the result again turns any mistake in the text rewriting into a
-  refused edit instead of a corrupted document.
-- Renaming a complete file means that an interrupted write never leaves a
-  half-written document.
+Serialising again would drop comments, reorder keys and change quoting that
+the author chose, in a file that people edit by hand. Parsing the result
+again turns any mistake in the text rewriting into a refused edit instead of
+a corrupted document. Renaming a complete file means that an interrupted
+write never leaves a half-written document.
 
 ## Alternatives considered
 
-- **A YAML library that preserves formatting**: none in Rust is mature
-  enough, and the tool only ever changes a few top-level fields.
-- **serde_yaml**: unmaintained. serde_yaml_ng is its maintained fork.
+No YAML library for Rust that preserves formatting is mature enough, and the
+tool only ever changes a few top-level fields. serde_yaml is unmaintained,
+and serde_yaml_ng is its maintained fork.

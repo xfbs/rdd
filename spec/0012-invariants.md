@@ -1,9 +1,9 @@
 ---
 kind: requirement
-implemented: "7715867b53a2"
+implemented: "7ca957323cda"
 depends:
   - id: "0001"
-    hash: "f385ec6bf5b7"
+    hash: "069cd4b171bd"
 ---
 
 # Invariants
@@ -76,6 +76,6 @@ cannot alter meaning, such as moving a document to a new ID.
 
 ## Not invariants
 
-- A document whose implementation has not started is not a violation.
-- A file name that no longer matches the title of its document is not a
-  violation.
+A document whose implementation has not started does not violate an
+invariant, and neither does a file name that no longer matches the title of
+its document.

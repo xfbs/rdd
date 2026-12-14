@@ -2,6 +2,12 @@
 
 Description: to be filled in.
 
+## Requirements
+
+This project uses requirements-driven development. Before starting a change
+to features, behaviour, interfaces, architecture or dependencies, use the rdd
+skill and follow its workflow.
+
 ## Writing style
 
 - Terse writing style that is appropriate for technical writing.

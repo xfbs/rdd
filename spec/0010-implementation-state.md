@@ -1,15 +1,15 @@
 ---
 kind: specification
-implemented: "13b340cb2d33"
+implemented: "16fe3f44be08"
 depends:
   - id: "0001"
-    hash: "f385ec6bf5b7"
+    hash: "069cd4b171bd"
   - id: "0002"
-    hash: "72558f668ea3"
+    hash: "a890bcb119a9"
   - id: "0004"
-    hash: "4513b17a0680"
+    hash: "62980bad4f4d"
   - id: "0012"
-    hash: "7715867b53a2"
+    hash: "7ca957323cda"
 ---
 
 # Implementation state
@@ -20,8 +20,8 @@ what the document currently says. The state is derived, never stored.
 ## The `implemented` field
 
 A document may carry an `implemented` field in its frontmatter. Its value is
-the document's own fingerprint (rdd-0004) at the time the code was last brought
-in line with it:
+the fingerprint (rdd-0004) of the document at the time the code was last
+brought in line with it:
 
 ```yaml
 implemented: "4cacc9e7fef9"
@@ -29,42 +29,36 @@ implemented: "4cacc9e7fef9"
 
 ## States
 
-| State         | Condition                                                  |
-|---------------|------------------------------------------------------------|
-| `planned`     | The document has no `implemented` field.                   |
-| `implemented` | `implemented` equals the document's current fingerprint.   |
-| `changed`     | `implemented` differs from the document's current fingerprint. |
+A document without an `implemented` field is `planned`. A document whose
+`implemented` field equals its current fingerprint is `implemented`. If the
+two differ, the document is `changed`.
 
 ## Transitions
 
-- A new document is `planned`.
-- When the code matches the document, the author marks it implemented. This
-  sets `implemented` to the current fingerprint.
-- Editing the body of an `implemented` document changes its fingerprint, so
-  it becomes `changed` without anyone having to remember to flag it.
-- When the code matches again, marking it implemented re-stamps the field.
+A new document is `planned`. When the code matches the document, the author
+marks it implemented, which sets `implemented` to the current fingerprint.
+Editing the body of an `implemented` document changes its fingerprint, so it
+becomes `changed` without anyone having to flag it. When the code matches
+again, marking it implemented stamps the field again.
 
 The tool cannot verify that code matches a document. Marking a document
 implemented is a claim made by the author.
 
 ## Relation to suspect edges
 
-The two mechanisms are independent and answer different questions:
+The two mechanisms are independent. A suspect edge (rdd-0004) says that a
+document may need rewriting because something upstream changed. The
+`changed` state says that code may need rewriting because the document
+itself changed.
 
-- A suspect edge (rdd-0004) says a document may need rewriting because something
-  upstream changed.
-- The `changed` state says code may need rewriting because the document
-  itself changed.
-
-A change to an upstream document reaches downstream code in two steps: the
+A change to an upstream document reaches downstream code in two steps. The
 dependent becomes suspect, and if reviewing it leads to an edit, it becomes
 `changed`.
 
 ## Documents without code
 
 Some documents describe intent or process and have no direct counterpart in
-code. They are treated the same way: the author marks them implemented when
-the project conforms to them.
+code. The author marks them implemented when the project conforms to them.
 
 ## Invariants
 

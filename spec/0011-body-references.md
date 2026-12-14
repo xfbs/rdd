@@ -3,13 +3,13 @@ kind: specification
 implemented: "ad65171c6ca7"
 depends:
   - id: "0001"
-    hash: "f385ec6bf5b7"
+    hash: "069cd4b171bd"
   - id: "0004"
-    hash: "4513b17a0680"
+    hash: "62980bad4f4d"
   - id: "0006"
-    hash: "93f9c4f6e62b"
+    hash: "226342b3effc"
   - id: "0012"
-    hash: "7715867b53a2"
+    hash: "7ca957323cda"
 ---
 
 # Body references

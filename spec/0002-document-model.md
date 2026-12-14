@@ -1,17 +1,17 @@
 ---
 kind: specification
-implemented: "72558f668ea3"
+implemented: "a890bcb119a9"
 depends:
   - id: "0001"
-    hash: "f385ec6bf5b7"
+    hash: "069cd4b171bd"
   - id: "0012"
-    hash: "7715867b53a2"
+    hash: "7ca957323cda"
 ---
 
 # Document model
 
-There is one document type. Requirements, decisions and specifications share
-the same format and the same graph mechanics; they differ only in a `kind`
+There is one document type. Requirements, decisions and specifications
+share the same format and graph mechanics, and differ only in their `kind`
 field.
 
 ## Format
@@ -28,48 +28,36 @@ kind: decision
 Body text.
 ```
 
+The body is everything after the closing frontmatter delimiter. It is
+free-form markdown. The title is the first level-1 heading in the body.
+
 ## Fields
 
-| Field     | Required | Values                                         |
-|-----------|----------|------------------------------------------------|
-| `kind`    | yes      | `requirement`, `decision`, `specification`     |
+The only required field is `kind`, which is `requirement`, `decision` or
+`specification`. It selects the template for a new document and can be used
+to filter documents. It is not part of the identity of a document, so a
+document can be reclassified without breaking references.
 
-- **kind** is metadata. It can be used to select a template for new
-  documents and to filter them. It is not part of the document's identity,
-  so a document can be reclassified without breaking references.
-- Other specifications may define further fields.
-- Fields that the tool does not know are preserved and otherwise ignored.
-
-## No stored status
-
-A document has no status field.
-
-- **Acceptance** is given by where the document lives. A document on the
-  main branch is accepted. A proposal is a document on a branch or in an
-  open pull request.
-- **Retirement** is deletion. A document that no longer applies is removed
-  from the repository.
-- Any other state of a document is derived when the tool runs, not stored.
-
-## Title
-
-The title is the first level-1 heading in the body.
+Other specifications may define further fields. Fields that the tool does
+not know are preserved and otherwise ignored.
 
 ## ID
 
 Every document has an ID by which other documents and code refer to it. The
 ID is not stored in the frontmatter.
 
-## Body
+## No stored status
 
-The body is everything after the closing frontmatter delimiter. It is
-free-form markdown.
+A document has no status field. A document on the main branch is accepted,
+and a proposal is a document on a branch or in an open pull request. A
+document that no longer applies is deleted. Any other state of a document is
+derived when the tool runs, not stored.
 
 ## Quoting
 
-IDs and hashes are strings. The tool always writes them quoted, because bare
-values such as `0008` or `12345e12` are read as numbers by YAML parsers. On
-read, the tool also accepts unquoted values when they can be recovered
+IDs and hashes are strings. The tool always writes them quoted, because YAML
+parsers read bare values such as `0008` or `12345e12` as numbers. On read,
+the tool also accepts unquoted values when they can be recovered
 unambiguously.
 
 ## Invariants

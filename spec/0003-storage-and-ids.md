@@ -1,13 +1,13 @@
 ---
 kind: specification
-implemented: "bf1168b1011f"
+implemented: "28f6fa519021"
 depends:
   - id: "0001"
-    hash: "f385ec6bf5b7"
+    hash: "069cd4b171bd"
   - id: "0002"
-    hash: "72558f668ea3"
+    hash: "a890bcb119a9"
   - id: "0012"
-    hash: "7715867b53a2"
+    hash: "7ca957323cda"
 ---
 
 # Storage layout and IDs
@@ -39,12 +39,12 @@ attachments and are not parsed.
 
 ## IDs
 
-- An ID is a sequential decimal number, zero-padded to at least four digits:
-  `0001`, `0002`, …
-- The ID is the part of the file or directory name before the first `-`.
-- A new document is assigned the highest existing ID plus one.
-- A document must not be removed while anything still references it. The ID
-  of a removed document may therefore be assigned again.
+An ID is a sequential decimal number, zero-padded to at least four digits,
+as in `0001`. It is the part of the file or directory name before the first
+`-`. A new document is assigned the highest existing ID plus one.
+
+A document must not be removed while anything still references it. The ID
+of a removed document may therefore be assigned again.
 
 ## Slugs
 
@@ -88,7 +88,6 @@ before merging.
 
 ## Invariants
 
-- Two documents with the same ID violate the invariant that IDs are unique
-  (rdd-0012).
-- A pinned slug that is not valid violates the invariant that names are
-  safe (rdd-0012). A derived slug is always valid.
+Two documents with the same ID violate the invariant that IDs are unique
+(rdd-0012). A pinned slug that is not valid violates the invariant that
+names are safe. A derived slug is always valid.

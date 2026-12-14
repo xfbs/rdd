@@ -1,3 +1,6 @@
+//! Tests of every command, run against temporary repositories.
+// rdd: 0015
+
 use super::*;
 use anyhow::Result;
 use rdd_core::Fingerprint;
@@ -1098,7 +1101,9 @@ fn skill_describes_commands() {
         .map(|command| command.get_name().to_owned())
         .collect();
     for line in setup::SKILL.lines() {
-        for word in line.split("`rdd ").skip(1) {
+        // Global options such as `--help` come before any command.
+        let words = line.split("`rdd ").skip(1);
+        for word in words.filter(|word| !word.starts_with('-')) {
             let name: String = word
                 .chars()
                 .take_while(|c| c.is_ascii_lowercase())
