@@ -1,12 +1,13 @@
 ---
 kind: specification
+implemented: "ad65171c6ca7"
 depends:
   - id: "0001"
-    hash: "0c553a36d518"
+    hash: "f385ec6bf5b7"
   - id: "0004"
     hash: "4513b17a0680"
   - id: "0006"
-    hash: "a3d4194c41cb"
+    hash: "ca65f077c952"
   - id: "0012"
     hash: "7715867b53a2"
 ---

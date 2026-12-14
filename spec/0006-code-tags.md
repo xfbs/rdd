@@ -1,8 +1,9 @@
 ---
 kind: specification
+implemented: "ca65f077c952"
 depends:
   - id: "0001"
-    hash: "0c553a36d518"
+    hash: "f385ec6bf5b7"
   - id: "0003"
     hash: "bf1168b1011f"
   - id: "0012"
@@ -34,11 +35,11 @@ Examples:
 ```
 
 The tag is recognised anywhere on a line, so it works with any comment
-syntax. As a regular expression, where every run of digits in a match is
+syntax. As a regular expression, where every run of ASCII digits in a match is
 one ID:
 
 ```
-\b(?:rdd|RDD)(?::\s*\d{4,}(?:\s*,\s*\d{4,})*|-?\d{4,})\b
+\b(?:rdd|RDD)(?::\s*[0-9]{4,}(?:\s*,\s*[0-9]{4,})*|-?[0-9]{4,})\b
 ```
 
 ## Scope

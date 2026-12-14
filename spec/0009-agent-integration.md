@@ -1,11 +1,11 @@
 ---
 kind: decision
-implemented: "c9c64dfb2f06"
+implemented: "8f394467e650"
 depends:
   - id: "0001"
-    hash: "0c553a36d518"
+    hash: "f385ec6bf5b7"
   - id: "0006"
-    hash: "a3d4194c41cb"
+    hash: "ca65f077c952"
   - id: "0007"
     hash: "e783787d4f23"
 ---
@@ -41,6 +41,9 @@ after upgrading `rdd`.
 
 ## What the skill instructs
 
+- Decide whether a change needs a document, by the scope that the purpose
+  of the tool sets out (rdd-0001). Refactors, and bug fixes that keep the
+  documented behaviour, do not.
 - Before editing code, run `rdd governs` on the files involved and read the
   documents it returns.
 - To find the documents about a topic that is not tagged in code, use

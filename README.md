@@ -12,7 +12,7 @@ requirement, a decision or a specification. Only then is the code updated to
 match. This covers new or changed behaviour, interfaces such as APIs and
 protocols, the architecture, and choices such as the language, a framework or a
 dependency. This means that every substantive change to the system carries with
-it an explanation of what the intent is, and keeps and accurate specification.
+it an explanation of what the intent is, and keeps an accurate specification.
 
 Ideally, these requirements are versioned and tracked with the code itself, so
 that every code change has the context, and their evolution over time can be

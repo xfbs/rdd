@@ -1,5 +1,6 @@
 ---
 kind: requirement
+implemented: "f385ec6bf5b7"
 ---
 
 # Purpose
@@ -24,6 +25,21 @@ specifications are written down first and the code follows from them.
    agents such as Claude, with machine-readable output.
 6. **Consistency is checkable.** A single command suitable for CI or a
    pre-commit hook reports every inconsistency in the graph.
+
+## Scope
+
+A change needs a document when it changes what the system does or how it
+is built:
+
+- behaviour that users or other systems can observe,
+- interfaces, such as APIs, file formats and protocols,
+- the architecture,
+- choices such as the language, a framework or a dependency.
+
+A change that keeps the documented behaviour and design needs no document
+change. This covers refactors, and bug fixes that make the code do what its
+documents already say. Code that such a change touches still follows the
+documents that govern it.
 
 ## Non-goals
 

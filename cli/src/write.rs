@@ -206,7 +206,7 @@ pub fn set_kind(repository: &Repository, id: Id, kind: Kind) -> Result<Vec<Chang
 ///
 /// Refuses, and lists what is in the way, if anything outside the removed
 /// set still references a removed document.
-// rdd: 0003
+// rdd: 0003, 0005
 pub fn remove(repository: &Repository, id: Id, recursive: bool) -> Result<Vec<Change>> {
     let mut removed = vec![writable(repository, id)?];
     if recursive {

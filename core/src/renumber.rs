@@ -267,23 +267,22 @@ mod tests {
     /// A root document 1 and a leaf 2 that depends on it and mentions it,
     /// both implemented, with code tagged with 1.
     fn sample() -> (TempDir, Repository) {
-        let root = "# Root\n\nSee rdd-0001 itself.".replace("rdd-", concat!("rd", "d-"));
-        let leaf =
-            "# Leaf\n\nBuilt on rdd-0001, not `rdd-0001`.".replace("rdd-", concat!("rd", "d-"));
+        let root = concat!("# Root\n\nSee rdd", "-0001 itself.");
+        let leaf = concat!("# Leaf\n\nBuilt on rdd", "-0001, not `rdd", "-0001`.");
         repository(&[
             (
                 "spec/0001-root.md",
                 format!(
                     "---\nkind: requirement\nimplemented: \"{}\"\n---\n{root}\n",
-                    hash(&root)
+                    hash(root)
                 ),
             ),
             (
                 "spec/0002-leaf/README.md",
                 format!(
                     "---\nkind: decision\nimplemented: \"{}\"\ndepends:\n  - id: 1\n    hash: \"{}\"\n---\n{leaf}\n",
-                    hash(&leaf),
-                    hash(&root)
+                    hash(leaf),
+                    hash(root)
                 ),
             ),
             (

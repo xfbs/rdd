@@ -1,8 +1,9 @@
 ---
 kind: specification
+implemented: "72558f668ea3"
 depends:
   - id: "0001"
-    hash: "0c553a36d518"
+    hash: "f385ec6bf5b7"
   - id: "0012"
     hash: "7715867b53a2"
 ---
