@@ -23,7 +23,8 @@ depends:
 
 - `id` is the upstream document.
 - `hash` is the fingerprint of the upstream document at the time the
-  downstream document was last reviewed against it.
+  downstream document was last reviewed against it. It is missing on an edge
+  that was written by hand and never reviewed.
 
 The graph must be acyclic.
 
@@ -45,7 +46,8 @@ alter a document's fingerprint. Attachments are excluded.
 ## Suspect edges
 
 An edge is **suspect** when the upstream document's current fingerprint
-differs from the edge's `hash` value. A document with at least one suspect
+differs from the edge's `hash` value, or when the edge has no `hash`. A
+document with at least one suspect
 edge is a suspect document: something it depends on has changed since it
 was last reviewed.
 

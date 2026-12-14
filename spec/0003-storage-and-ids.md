@@ -54,10 +54,18 @@ pinned value is then used instead of the derived one.
 slug: storage
 ```
 
+A pinned slug must have the form of a derived one: lowercase ASCII letters,
+digits and single hyphens, with no hyphen at either end. Any other value is
+an error, because the slug becomes part of a path.
+
+A document without a title and without a pinned slug has an empty slug. Its
+name is then the ID alone: `spec/<id>.md` or `spec/<id>/README.md`.
+
 The slug is set when the document is created. It is not kept in sync
 afterwards, so the title can change without the file moving. A file name
 whose slug no longer matches is not an error. The tool must offer a way to
-rename files so that their slugs match again.
+rename files so that their slugs match again. Renaming also writes the ID
+zero-padded.
 
 ## Collisions
 

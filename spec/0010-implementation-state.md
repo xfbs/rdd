@@ -6,7 +6,7 @@ depends:
   - id: "0002"
     hash: "40f6c727a15a"
   - id: "0004"
-    hash: "6209e1689981"
+    hash: "8542f20943de"
 ---
 
 # Implementation state

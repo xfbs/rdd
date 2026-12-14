@@ -19,7 +19,7 @@ pub use author::{
     AuthorError, complete, document_path, is_valid_slug, named_path, new_document, replace_body,
     slugify, template, wanted_slug,
 };
-pub use code::{CodeTag, scan as scan_code};
+pub use code::{CodeTag, IGNORE_FILE, scan as scan_code};
 pub use document::{Dependency, Document, Kind, Metadata, ParseError, ParseNameError, State};
 pub use edit::{EditError, update, update_file};
 pub use fingerprint::{Fingerprint, ParseFingerprintError};

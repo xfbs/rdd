@@ -4,7 +4,7 @@ depends:
   - id: "0001"
     hash: "0c553a36d518"
   - id: "0004"
-    hash: "6209e1689981"
+    hash: "8542f20943de"
 ---
 
 # Documents are edited in place

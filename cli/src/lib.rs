@@ -502,6 +502,7 @@ fn check(repository: &Repository, allow_suspect: bool, allow_changed: bool) -> C
             Problem::MissingUpstream { .. } => ("missing-upstream", false),
             Problem::UnlistedReference { .. } => ("unlisted-reference", false),
             Problem::UnknownTag { .. } => ("unknown-tag", false),
+            Problem::InvalidSlug { .. } => ("invalid-slug", false),
             Problem::Cycle { .. } => ("cycle", false),
             Problem::SuspectEdge { .. } => ("suspect-edge", allow_suspect),
             Problem::Changed { .. } => ("changed", allow_changed),

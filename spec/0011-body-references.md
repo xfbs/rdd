@@ -4,9 +4,9 @@ depends:
   - id: "0001"
     hash: "0c553a36d518"
   - id: "0004"
-    hash: "6209e1689981"
+    hash: "8542f20943de"
   - id: "0006"
-    hash: "b6c67f81a896"
+    hash: "7d6e5f60263d"
 ---
 
 # Body references
@@ -48,6 +48,8 @@ mentioning it in the body.
 The tool can add the missing edges for the body references of a document.
 It stamps them with the current fingerprint of the upstream document. It
 never removes an edge because a reference has disappeared from the body.
+References to documents that do not exist get no edge. They remain an
+error until the reference is corrected.
 
 ## Renumbering
 

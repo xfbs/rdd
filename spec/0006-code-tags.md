@@ -4,7 +4,7 @@ depends:
   - id: "0001"
     hash: "0c553a36d518"
   - id: "0003"
-    hash: "2004928feb6b"
+    hash: "4a4d586380b8"
 ---
 
 # Code tags
@@ -49,10 +49,17 @@ header, a type, a function.
 
 The tool finds tags by scanning the repository. The scan:
 
-- respects `.gitignore`,
-- respects `.rddignore`,
-- skips the `spec/` directory,
-- skips binary files.
+- respects `.gitignore` files, also outside of a git repository,
+- respects `.rddignore` files,
+- skips the `spec/` and `.git/` directories,
+- skips binary files, which are files with a NUL byte in their first 8 KiB,
+- skips files that cannot be read.
+
+Hidden files and directories, such as `.github/`, are scanned.
+
+An `.rddignore` file uses gitignore syntax. It excludes files that contain
+text in tag syntax without being governed by the documents it names, such as
+test fixtures and recorded test output.
 
 Nothing is cached. The index is rebuilt on each run.
 

@@ -121,6 +121,8 @@ pub enum Problem {
     Cycle { ids: Vec<Id> },
     /// An upstream document changed since the edge was last reviewed.
     SuspectEdge { id: Id, upstream: Id },
+    /// A document pins a slug that cannot be used in a file name.
+    InvalidSlug { id: Id, slug: String },
     /// A document changed since it was marked implemented.
     Changed { id: Id },
 }
@@ -158,6 +160,10 @@ impl fmt::Display for Problem {
             Self::SuspectEdge { id, upstream } => {
                 write!(f, "{id}: {upstream} changed since it was last reviewed")
             }
+            Self::InvalidSlug { id, slug } => write!(
+                f,
+                "{id}: slug `{slug}` may only contain lowercase letters, digits and single hyphens"
+            ),
             Self::Changed { id } => {
                 write!(f, "{id}: document changed since it was marked implemented")
             }
@@ -452,6 +458,16 @@ impl Repository {
                     path: tag.path.clone(),
                     line: tag.line,
                     id: tag.id,
+                });
+            }
+        }
+        for entry in &self.entries {
+            if let Some(slug) = &entry.document.metadata.slug
+                && !crate::is_valid_slug(slug)
+            {
+                problems.push(Problem::InvalidSlug {
+                    id: entry.id,
+                    slug: slug.clone(),
                 });
             }
         }
@@ -793,6 +809,22 @@ mod tests {
                 path: "main.rs".into(),
                 line: 2,
                 id: Id::new(9)
+            }]
+        );
+    }
+
+    #[test]
+    fn reports_invalid_slugs() {
+        let pinned = |slug: &str| format!("---\nkind: decision\nslug: \"{slug}\"\n---\n# T\n");
+        let (_dir, repository) = repository(&[
+            ("0001-ok.md", pinned("ok")),
+            ("0002-bad.md", pinned("../Bad")),
+        ]);
+        assert_eq!(
+            repository.problems(),
+            [Problem::InvalidSlug {
+                id: Id::new(2),
+                slug: "../Bad".into()
             }]
         );
     }

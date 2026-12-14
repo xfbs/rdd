@@ -8,6 +8,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Name of the files that exclude paths from the scan, in gitignore syntax.
+pub const IGNORE_FILE: &str = ".rddignore";
+
 /// Number of leading bytes inspected to decide whether a file is binary.
 const BINARY_PROBE: usize = 8192;
 
@@ -24,14 +27,16 @@ pub struct CodeTag {
 
 /// Finds every code tag in the files below a repository root.
 ///
-/// The scan follows `.gitignore` files, also outside of a git repository,
-/// and skips the `spec` directory, the `.git` directory and binary files.
+/// The scan follows `.gitignore` and `.rddignore` files, also outside of a
+/// git repository, and skips the `spec` directory, the `.git` directory and
+/// binary files.
 /// Files that cannot be read are skipped. Tags are ordered by path and line.
 pub fn scan(root: &Path) -> Vec<CodeTag> {
     let spec = root.join(SPEC_DIR);
     let walker = WalkBuilder::new(root)
         .hidden(false)
         .require_git(false)
+        .add_custom_ignore_filename(IGNORE_FILE)
         .filter_entry(move |entry| entry.path() != spec && entry.file_name() != ".git")
         .build();
     let mut tags = Vec::new();
@@ -108,6 +113,9 @@ mod tests {
             ("target/out.rs", concat!("rdd", "-0009\n").as_bytes()),
             ("image.bin", concat!("\0rdd", "-0009\n").as_bytes()),
             (".gitignore", b"/target\n"),
+            ("fixtures/sample.rs", concat!("rdd", "-0009\n").as_bytes()),
+            ("src/deep/fixture.txt", concat!("rdd", "-0009\n").as_bytes()),
+            (".rddignore", b"/fixtures/\n*.txt\n"),
             (".git/config", concat!("rdd", "-0009\n").as_bytes()),
         ];
         for (path, content) in files {
