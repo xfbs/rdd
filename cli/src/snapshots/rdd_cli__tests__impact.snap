@@ -1,0 +1,18 @@
+---
+source: cli/src/tests.rs
+expression: "output(&tagged(), &[\"impact\", \"1\"])"
+---
+Changing 0001  Purpose can affect:
+
+Direct dependents:
+  0002  Use Rust
+  0003  Use axum
+
+Indirect dependents:
+  0004  Routes
+
+Code:
+  0003  src/http/routes.rs:2
+  0004  src/http/routes.rs:2
+  0003  src/http/server.rs:1
+  0002  src/main.rs:1

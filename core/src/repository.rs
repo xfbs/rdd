@@ -1,8 +1,9 @@
 //! Loading of all documents in a repository and queries over their graph.
 
-use crate::{Document, Fingerprint, Id, ParseError, State};
+use crate::{CodeTag, Document, Fingerprint, Id, ParseError, State, code};
 use serde::Serialize;
 use std::{
+    cell::OnceCell,
     collections::{BTreeMap, BTreeSet},
     fmt, fs, io,
     path::{Path, PathBuf},
@@ -35,6 +36,20 @@ pub struct Entry {
     pub path: PathBuf,
     pub layout: Layout,
     pub document: Document,
+    /// Fingerprint of the body, computed once when the document is loaded.
+    pub fingerprint: Fingerprint,
+}
+
+impl Entry {
+    /// Derives the implementation state from the cached fingerprint.
+    // rdd: 0010
+    pub fn state(&self) -> State {
+        match self.document.metadata.implemented {
+            None => State::Planned,
+            Some(stamp) if stamp == self.fingerprint => State::Implemented,
+            Some(_) => State::Changed,
+        }
+    }
 }
 
 /// Error that prevented one document from being loaded.
@@ -98,6 +113,10 @@ pub enum Problem {
     DuplicateId { id: Id, paths: Vec<PathBuf> },
     /// A document depends on a document that does not exist.
     MissingUpstream { id: Id, upstream: Id },
+    /// A document mentions a document in its body without depending on it.
+    UnlistedReference { id: Id, upstream: Id },
+    /// A code tag names a document that does not exist.
+    UnknownTag { path: PathBuf, line: usize, id: Id },
     /// Documents depend on each other in a cycle.
     Cycle { ids: Vec<Id> },
     /// An upstream document changed since the edge was last reviewed.
@@ -120,6 +139,13 @@ impl fmt::Display for Problem {
             }
             Self::MissingUpstream { id, upstream } => {
                 write!(f, "{id}: depends on {upstream}, which does not exist")
+            }
+            Self::UnlistedReference { id, upstream } => {
+                write!(f, "{id}: mentions {upstream} but does not depend on it")
+            }
+            Self::UnknownTag { path, line, id } => {
+                let path = path.display();
+                write!(f, "{path}:{line}: tag names {id}, which does not exist")
             }
             Self::Cycle { ids } => {
                 write!(f, "dependency cycle between")?;
@@ -151,6 +177,10 @@ pub struct Repository {
     malformed: Vec<Malformed>,
     /// Position in `entries` of the first document with each ID.
     index: BTreeMap<Id, usize>,
+    /// Documents that depend on each document, the reverse of the edges.
+    dependents: BTreeMap<Id, BTreeSet<Id>>,
+    /// Code tags, found when they are first needed.
+    code_tags: OnceCell<Vec<CodeTag>>,
 }
 
 impl Repository {
@@ -210,6 +240,7 @@ impl Repository {
                     slug: slug.to_owned(),
                     path,
                     layout,
+                    fingerprint: document.fingerprint(),
                     document,
                 }),
                 Err(error) => malformed.push(Malformed { id, path, error }),
@@ -217,14 +248,23 @@ impl Repository {
         }
 
         let mut index = BTreeMap::new();
+        let mut dependents: BTreeMap<Id, BTreeSet<Id>> = BTreeMap::new();
         for (position, entry) in entries.iter().enumerate() {
             index.entry(entry.id).or_insert(position);
+            for dependency in &entry.document.metadata.depends {
+                dependents
+                    .entry(dependency.id)
+                    .or_default()
+                    .insert(entry.id);
+            }
         }
         Ok(Self {
             root: root.to_owned(),
             entries,
             malformed,
             index,
+            dependents,
+            code_tags: OnceCell::new(),
         })
     }
 
@@ -250,13 +290,51 @@ impl Repository {
         self.index.get(&id).map(|&position| &self.entries[position])
     }
 
+    /// Reports whether exactly one document, loaded or malformed, has an ID.
+    pub fn is_unique(&self, id: Id) -> bool {
+        let entries = self.entries.iter().map(|entry| entry.id);
+        let malformed = self.malformed.iter().map(|entry| entry.id);
+        entries
+            .chain(malformed)
+            .filter(|&other| other == id)
+            .count()
+            == 1
+    }
+
+    /// Returns every code tag in the repository, ordered by path and line.
+    ///
+    /// The repository is scanned on the first call.
+    // rdd: 0006
+    pub fn code_tags(&self) -> &[CodeTag] {
+        self.code_tags.get_or_init(|| code::scan(&self.root))
+    }
+
+    /// Returns the code tags that name a document.
+    pub fn tags_of(&self, id: Id) -> Vec<&CodeTag> {
+        self.code_tags().iter().filter(|tag| tag.id == id).collect()
+    }
+
+    /// Returns the documents mentioned in the body of a document that it
+    /// does not depend on, ordered by ID.
+    // rdd: 0011
+    pub fn unlisted_references(&self, entry: &Entry) -> Vec<Id> {
+        let depends = &entry.document.metadata.depends;
+        let listed: BTreeSet<Id> = depends.iter().map(|dependency| dependency.id).collect();
+        let references = entry.document.references().into_iter();
+        let mentioned: BTreeSet<Id> = references.map(|reference| reference.id).collect();
+        let unlisted = mentioned.into_iter();
+        unlisted
+            .filter(|id| *id != entry.id && !listed.contains(id))
+            .collect()
+    }
+
     /// Returns the edges of a document with their derived state.
     // rdd: 0004
     pub fn edges(&self, entry: &Entry) -> Vec<Edge> {
         let edge = |dependency: &crate::Dependency| {
             let state = match self.get(dependency.id) {
                 None => EdgeState::Missing,
-                Some(upstream) if dependency.hash == Some(upstream.document.fingerprint()) => {
+                Some(upstream) if dependency.hash == Some(upstream.fingerprint) => {
                     EdgeState::Current
                 }
                 Some(_) => EdgeState::Suspect,
@@ -293,14 +371,9 @@ impl Repository {
     /// With `transitive`, this is everything a change to the document could
     /// affect.
     pub fn downstream(&self, id: Id, transitive: bool) -> Vec<&Entry> {
-        let mut dependents: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
-        for entry in &self.entries {
-            for dependency in &entry.document.metadata.depends {
-                dependents.entry(dependency.id).or_default().push(entry.id);
-            }
-        }
         self.closure(id, transitive, |entry| {
-            dependents.get(&entry.id).cloned().unwrap_or_default()
+            let dependents = self.dependents.get(&entry.id).into_iter().flatten();
+            dependents.copied().collect()
         })
     }
 
@@ -336,6 +409,7 @@ impl Repository {
         for (id, path) in entries.chain(malformed) {
             paths.entry(id).or_default().push(path.clone());
         }
+        let paths_ids: BTreeSet<Id> = paths.keys().copied().collect();
         for (id, mut paths) in paths {
             if paths.len() > 1 {
                 paths.sort();
@@ -354,12 +428,30 @@ impl Repository {
                 }
             }
         }
+        for entry in &self.entries {
+            for upstream in self.unlisted_references(entry) {
+                problems.push(Problem::UnlistedReference {
+                    id: entry.id,
+                    upstream,
+                });
+            }
+        }
+        let known = paths_ids;
+        for tag in self.code_tags() {
+            if !known.contains(&tag.id) {
+                problems.push(Problem::UnknownTag {
+                    path: tag.path.clone(),
+                    line: tag.line,
+                    id: tag.id,
+                });
+            }
+        }
         for ids in self.cycles() {
             problems.push(Problem::Cycle { ids });
         }
         problems.extend(suspect);
         for entry in &self.entries {
-            if entry.document.state() == State::Changed {
+            if entry.state() == State::Changed {
                 problems.push(Problem::Changed { id: entry.id });
             }
         }
@@ -642,6 +734,69 @@ mod tests {
             ("0002-changed.md", stamped("000000000000")),
         ]);
         assert_eq!(repository.problems(), [Problem::Changed { id: Id::new(2) }]);
+    }
+
+    #[test]
+    fn reports_unlisted_references() {
+        let body = concat!(
+            "# Leaf\n\nUses rdd",
+            "-0001, rdd",
+            "-0002, rdd",
+            "-0003 and `rdd",
+            "-0004`.\n"
+        );
+        let leaf = format!(
+            "---\nkind: decision\ndepends:\n  - id: \"0001\"\n    hash: \"{}\"\n---\n{body}",
+            hash("Root")
+        );
+        let (_dir, repository) = repository(&[
+            ("0001-root.md", text("Root", &[])),
+            ("0002-other.md", text("Other", &[])),
+            ("0003-leaf.md", leaf),
+        ]);
+        let entry = repository.get(Id::new(3)).unwrap();
+        assert_eq!(repository.unlisted_references(entry), [Id::new(2)]);
+        assert_eq!(
+            repository.problems(),
+            [Problem::UnlistedReference {
+                id: Id::new(3),
+                upstream: Id::new(2)
+            }]
+        );
+    }
+
+    #[test]
+    fn reports_unknown_code_tags() {
+        let (dir, _) = repository(&[
+            ("0001-root.md", text("Root", &[])),
+            ("0002-bad.md", "broken".into()),
+        ]);
+        let source = concat!("// rdd", ": 0001\n// rdd", ": 0002, 0009\n");
+        fs::write(dir.path().join("main.rs"), source).unwrap();
+        let repository = Repository::load(dir.path()).unwrap();
+        assert_eq!(repository.code_tags().len(), 3);
+        assert_eq!(repository.tags_of(Id::new(1)).len(), 1);
+        let problems = repository.problems();
+        assert_eq!(
+            problems[1..],
+            [Problem::UnknownTag {
+                path: "main.rs".into(),
+                line: 2,
+                id: Id::new(9)
+            }]
+        );
+    }
+
+    #[test]
+    fn uniqueness_counts_malformed_documents() {
+        let (_dir, repository) = repository(&[
+            ("0001-root.md", text("Root", &[])),
+            ("0002-a.md", text("A", &[])),
+            ("0002-b.md", "broken".into()),
+        ]);
+        assert!(repository.is_unique(Id::new(1)));
+        assert!(!repository.is_unique(Id::new(2)));
+        assert!(!repository.is_unique(Id::new(3)));
     }
 
     #[test]

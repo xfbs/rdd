@@ -3,7 +3,7 @@
 //! Each value serialises to the JSON form of a command. The functions in
 //! this module render the same values for people.
 
-use rdd_core::{EdgeState, Entry, Fingerprint, Id, Kind, Repository, State};
+use rdd_core::{CodeTag, EdgeState, Entry, Fingerprint, Id, Kind, Repository, State};
 use serde::Serialize;
 use std::io::{self, Write};
 
@@ -23,7 +23,7 @@ impl Summary {
         Self {
             id: entry.id,
             kind: entry.document.metadata.kind,
-            state: entry.document.state(),
+            state: entry.state(),
             title: entry.document.title(),
             suspect: repository.is_suspect(entry),
             path: entry.path.display().to_string(),
@@ -39,6 +39,60 @@ pub struct Linked {
     pub title: Option<String>,
 }
 
+/// A code tag, located by file and line.
+#[derive(Debug, Serialize)]
+pub struct Location {
+    pub id: Id,
+    pub path: String,
+    pub line: usize,
+}
+
+impl From<&CodeTag> for Location {
+    fn from(tag: &CodeTag) -> Self {
+        Self {
+            id: tag.id,
+            path: tag.path.display().to_string(),
+            line: tag.line,
+        }
+    }
+}
+
+/// A document and the code tags that name it in the given paths.
+#[derive(Debug, Serialize)]
+pub struct Governing {
+    pub id: Id,
+    /// The title, or nothing if the document does not exist.
+    pub title: Option<String>,
+    pub exists: bool,
+    pub code: Vec<Location>,
+}
+
+/// Everything `impact` prints.
+#[derive(Debug, Serialize)]
+pub struct Impact {
+    pub document: Summary,
+    /// Documents that depend on the document directly.
+    pub dependents: Vec<Summary>,
+    /// Documents that depend on the document only through others.
+    pub indirect: Vec<Summary>,
+    /// Code tags that name the document or any of its dependents.
+    pub code: Vec<Location>,
+}
+
+/// One change made to a document.
+#[derive(Debug, Serialize)]
+pub struct Change {
+    pub id: Id,
+    pub path: String,
+    pub description: String,
+}
+
+/// Everything a command that changes documents prints.
+#[derive(Debug, Serialize)]
+pub struct Changes {
+    pub changes: Vec<Change>,
+}
+
 /// Everything `show` prints about a document.
 #[derive(Debug, Serialize)]
 pub struct Show {
@@ -48,6 +102,7 @@ pub struct Show {
     pub implemented: Option<Fingerprint>,
     pub depends: Vec<Linked>,
     pub dependents: Vec<Linked>,
+    pub code: Vec<Location>,
 }
 
 /// A document with the upstream documents that made it suspect.
@@ -151,6 +206,65 @@ pub fn show(out: &mut dyn Write, show: &Show) -> io::Result<()> {
             writeln!(out, "  {id}  {state:<7}  {title}")?;
         }
     }
+    if !show.code.is_empty() {
+        writeln!(out)?;
+        writeln!(out, "Tagged in:")?;
+        for location in &show.code {
+            writeln!(out, "  {}:{}", location.path, location.line)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn locations(out: &mut dyn Write, locations: &[Location]) -> io::Result<()> {
+    for Location { id, path, line } in locations {
+        writeln!(out, "{id}  {path}:{line}")?;
+    }
+    Ok(())
+}
+
+pub fn governing(out: &mut dyn Write, governing: &[Governing]) -> io::Result<()> {
+    for document in governing {
+        let title = match (&document.title, document.exists) {
+            (_, false) => "(does not exist)",
+            (title, true) => self::title(title),
+        };
+        writeln!(out, "{}  {title}", document.id)?;
+        for Location { path, line, .. } in &document.code {
+            writeln!(out, "    {path}:{line}")?;
+        }
+    }
+    Ok(())
+}
+
+pub fn impact(out: &mut dyn Write, impact: &Impact) -> io::Result<()> {
+    let Summary { id, title, .. } = &impact.document;
+    writeln!(out, "Changing {id}  {} can affect:", self::title(title))?;
+    let sections = [
+        ("Direct dependents:", &impact.dependents),
+        ("Indirect dependents:", &impact.indirect),
+    ];
+    for (heading, listed) in sections {
+        if !listed.is_empty() {
+            writeln!(out)?;
+            writeln!(out, "{heading}")?;
+            for Summary { id, title, .. } in listed {
+                writeln!(out, "  {id}  {}", self::title(title))?;
+            }
+        }
+    }
+    if !impact.code.is_empty() {
+        writeln!(out)?;
+        writeln!(out, "Code:")?;
+        for Location { id, path, line } in &impact.code {
+            writeln!(out, "  {id}  {path}:{line}")?;
+        }
+    }
+    let nothing = impact.dependents.is_empty() && impact.code.is_empty();
+    if nothing {
+        writeln!(out)?;
+        writeln!(out, "Nothing depends on it and no code is tagged with it.")?;
+    }
     Ok(())
 }
 
@@ -208,4 +322,17 @@ pub fn check(out: &mut dyn Write, check: &Check) -> io::Result<()> {
     let (errors, warnings) = (check.errors(), check.count(Severity::Warning));
     writeln!(out)?;
     writeln!(out, "{errors} errors, {warnings} warnings")
+}
+
+pub fn changes(out: &mut dyn Write, changes: &Changes) -> io::Result<()> {
+    if changes.changes.is_empty() {
+        return writeln!(out, "Nothing to change.");
+    }
+    for Change {
+        id, description, ..
+    } in &changes.changes
+    {
+        writeln!(out, "{id}: {description}")?;
+    }
+    Ok(())
 }

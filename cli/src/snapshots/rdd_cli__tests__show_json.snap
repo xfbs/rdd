@@ -23,5 +23,6 @@ expression: "output(&sample(), &[\"show\", \"0001\", \"--json\"])"
       "state": "suspect",
       "title": "Use axum"
     }
-  ]
+  ],
+  "code": []
 }

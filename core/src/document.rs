@@ -1,10 +1,10 @@
 //! Parsing of a single document.
 // rdd: 0002
 
-use crate::{Fingerprint, Id};
+use crate::{Fingerprint, Id, Reference, reference};
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
 use serde::{Deserialize, Serialize, de::IntoDeserializer};
-use std::{collections::BTreeMap, str::FromStr};
+use std::{collections::BTreeMap, ops::Range, str::FromStr};
 
 /// Line that opens and closes the frontmatter.
 const DELIMITER: &str = "---";
@@ -140,27 +140,11 @@ pub struct Document {
 impl Document {
     /// Parses the text of a document file.
     pub fn parse(text: &str) -> Result<Self, ParseError> {
-        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-        let (first, mut rest) = split_line(text);
-        if first.trim_end() != DELIMITER {
-            return Err(ParseError::MissingFrontmatter);
-        }
-        let frontmatter_start = text.len() - rest.len();
-        loop {
-            if rest.is_empty() {
-                return Err(ParseError::UnterminatedFrontmatter);
-            }
-            let line_start = text.len() - rest.len();
-            let (line, after) = split_line(rest);
-            if line.trim_end() == DELIMITER {
-                let metadata = serde_yaml_ng::from_str(&text[frontmatter_start..line_start])?;
-                return Ok(Self {
-                    metadata,
-                    body: after.to_owned(),
-                });
-            }
-            rest = after;
-        }
+        let parts = split(text)?;
+        Ok(Self {
+            metadata: serde_yaml_ng::from_str(&text[parts.frontmatter])?,
+            body: text[parts.body..].to_owned(),
+        })
     }
 
     /// Returns the title, which is the text of the first level-1 heading.
@@ -192,6 +176,12 @@ impl Document {
         Fingerprint::of(&self.body)
     }
 
+    /// Finds the references to other documents in the prose of the body.
+    // rdd: 0011
+    pub fn references(&self) -> Vec<Reference> {
+        reference::find_in_prose(&self.body)
+    }
+
     /// Derives the implementation state.
     // rdd: 0010
     pub fn state(&self) -> State {
@@ -200,6 +190,42 @@ impl Document {
             Some(stamp) if stamp == self.fingerprint() => State::Implemented,
             Some(_) => State::Changed,
         }
+    }
+}
+
+/// Positions of the parts of a document file.
+pub(crate) struct Parts {
+    /// The frontmatter, without the delimiter lines.
+    pub frontmatter: Range<usize>,
+    /// Start of the body, just after the closing delimiter line.
+    pub body: usize,
+}
+
+/// Finds the frontmatter and the body in the text of a document file.
+pub(crate) fn split(text: &str) -> Result<Parts, ParseError> {
+    let bom = if text.starts_with('\u{feff}') {
+        '\u{feff}'.len_utf8()
+    } else {
+        0
+    };
+    let (first, mut rest) = split_line(&text[bom..]);
+    if first.trim_end() != DELIMITER {
+        return Err(ParseError::MissingFrontmatter);
+    }
+    let frontmatter = text.len() - rest.len();
+    loop {
+        if rest.is_empty() {
+            return Err(ParseError::UnterminatedFrontmatter);
+        }
+        let line_start = text.len() - rest.len();
+        let (line, after) = split_line(rest);
+        if line.trim_end() == DELIMITER {
+            return Ok(Parts {
+                frontmatter: frontmatter..line_start,
+                body: text.len() - after.len(),
+            });
+        }
+        rest = after;
     }
 }
 
@@ -307,6 +333,25 @@ Body text.
         let text = "---\nkind: decision\n---\n## Not this\n\n```\n# Nor this\n```\n\nReal\n====\n";
         let document = Document::parse(text).unwrap();
         assert_eq!(document.title().as_deref(), Some("Real"));
+    }
+
+    #[test]
+    fn accepts_byte_order_mark() {
+        let document = Document::parse("\u{feff}---\nkind: decision\n---\n# Title\n").unwrap();
+        assert_eq!(document.title().as_deref(), Some("Title"));
+    }
+
+    #[test]
+    fn finds_references_in_body_only() {
+        let text = concat!(
+            "---\nkind: decision\ndepends:\n  - id: \"0009\"\n---\n",
+            "# Title\n\nSee rdd",
+            "-0004 and `rdd",
+            "-0005`.\n",
+        );
+        let document = Document::parse(text).unwrap();
+        let ids: Vec<u64> = document.references().iter().map(|r| r.id.value()).collect();
+        assert_eq!(ids, [4]);
     }
 
     #[test]

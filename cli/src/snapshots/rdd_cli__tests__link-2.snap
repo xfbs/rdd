@@ -1,0 +1,17 @@
+---
+source: cli/src/tests.rs
+expression: "read(&dir, \"0004-routes.md\")"
+---
+---
+kind: specification
+implemented: "000000000000"
+depends:
+  - id: "0003"
+    hash: "fdc8402a336c"
+  - id: "0001"
+    hash: "b9f326282113"
+  - id: "0002"
+    hash: "b8be56fd21ca"
+---
+
+# Routes

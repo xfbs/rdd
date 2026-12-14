@@ -6,14 +6,19 @@
 // rdd: 0007
 
 mod output;
+mod write;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
-use output::{Check, Finding, Linked, Severity, Show, Status, Summary, Suspect};
+use output::{
+    Changes, Check, Finding, Governing, Impact, Linked, Location, Severity, Show, Status, Summary,
+    Suspect,
+};
 use rdd_core::{EdgeState, Entry, Id, Kind, Problem, Repository, State};
 use std::{
+    collections::BTreeMap,
     io::{self, Write},
-    path::Path,
+    path::{Path, PathBuf},
     process::ExitCode,
 };
 
@@ -58,6 +63,51 @@ enum Command {
         #[arg(long)]
         transitive: bool,
     },
+    /// List everything a change to a document could affect.
+    Impact { id: Id },
+    /// List the code locations tagged with a document.
+    Refs { id: Id },
+    /// List the documents tagged in files or directories.
+    Governs {
+        #[arg(required = true)]
+        paths: Vec<PathBuf>,
+    },
+    /// Add edges from a document to the documents it depends on.
+    Link {
+        id: Id,
+        #[arg(required = true)]
+        upstream: Vec<Id>,
+    },
+    /// Remove edges from a document.
+    Unlink {
+        id: Id,
+        #[arg(required = true)]
+        upstream: Vec<Id>,
+    },
+    /// Change the kind of a document.
+    Set {
+        id: Id,
+        #[arg(long)]
+        kind: Kind,
+    },
+    /// Acknowledge suspect edges after reviewing a document.
+    Ack {
+        /// The document that was reviewed.
+        #[arg(required_unless_present = "dependents_of")]
+        id: Option<Id>,
+        /// The upstream documents it was reviewed against. Without any, every
+        /// suspect edge of the document is acknowledged.
+        upstream: Vec<Id>,
+        /// Acknowledge every edge that points at this document instead, after
+        /// a change that does not alter its meaning.
+        #[arg(long, value_name = "ID", conflicts_with_all = ["id", "upstream"])]
+        dependents_of: Option<Id>,
+    },
+    /// Mark documents as implemented by the code as it is now.
+    Implement {
+        #[arg(required = true)]
+        ids: Vec<Id>,
+    },
     /// List what needs attention.
     Status {
         /// Also list documents that are not implemented yet.
@@ -85,6 +135,8 @@ impl Options {
         match result {
             Ok(true) => ExitCode::SUCCESS,
             Ok(false) => ExitCode::from(EXIT_PROBLEMS),
+            // The reader of the output went away, as with `rdd list | head`.
+            Err(error) if is_broken_pipe(&error) => ExitCode::SUCCESS,
             Err(error) => {
                 eprintln!("error: {error:#}");
                 ExitCode::from(EXIT_ERROR)
@@ -128,6 +180,43 @@ impl Options {
                     .collect();
                 self.print(out, &listed[..], output::summaries)?;
             }
+            Command::Impact { id } => {
+                let impact = impact(&repository, find(&repository, *id)?);
+                self.print(out, &impact, output::impact)?;
+            }
+            Command::Refs { id } => {
+                let tags = repository.tags_of(*id).into_iter();
+                let locations: Vec<Location> = tags.map(Location::from).collect();
+                self.print(out, &locations[..], output::locations)?;
+            }
+            Command::Governs { paths } => {
+                let governing = governs(&repository, dir, paths)?;
+                self.print(out, &governing[..], output::governing)?;
+            }
+            Command::Link { id, upstream } => {
+                self.print_changes(out, write::link(&repository, *id, upstream)?)?;
+            }
+            Command::Unlink { id, upstream } => {
+                self.print_changes(out, write::unlink(&repository, *id, upstream)?)?;
+            }
+            Command::Set { id, kind } => {
+                self.print_changes(out, write::set_kind(&repository, *id, *kind)?)?;
+            }
+            Command::Ack {
+                id,
+                upstream,
+                dependents_of,
+            } => {
+                let changes = match (dependents_of, id) {
+                    (Some(target), _) => write::ack_dependents_of(&repository, *target)?,
+                    (None, Some(id)) => write::ack(&repository, *id, upstream)?,
+                    (None, None) => unreachable!("clap requires an ID"),
+                };
+                self.print_changes(out, changes)?;
+            }
+            Command::Implement { ids } => {
+                self.print_changes(out, write::implement(&repository, ids)?)?;
+            }
             Command::Status { planned } => {
                 let status = status(&repository, *planned);
                 self.print(out, &status, output::status)?;
@@ -142,6 +231,11 @@ impl Options {
             }
         }
         Ok(clean)
+    }
+
+    /// Prints the changes made by a command.
+    fn print_changes(&self, out: &mut dyn Write, changes: Vec<output::Change>) -> Result<()> {
+        self.print(out, &Changes { changes }, output::changes)
     }
 
     /// Prints a value as JSON or with the given text renderer.
@@ -159,6 +253,14 @@ impl Options {
         }
         Ok(())
     }
+}
+
+/// Reports whether an error was caused by writing to a closed pipe.
+fn is_broken_pipe(error: &anyhow::Error) -> bool {
+    let mut io = error
+        .chain()
+        .filter_map(|cause| cause.downcast_ref::<io::Error>());
+    io.any(|error| error.kind() == io::ErrorKind::BrokenPipe)
 }
 
 /// Looks up a document, failing if the ID is not in use.
@@ -188,11 +290,74 @@ fn show(repository: &Repository, entry: &Entry) -> Show {
     });
     Show {
         summary: Summary::new(repository, entry),
-        fingerprint: entry.document.fingerprint(),
+        fingerprint: entry.fingerprint,
         implemented: entry.document.metadata.implemented,
         depends: depends.collect(),
         dependents: dependents.collect(),
+        code: locations(repository, [entry.id]),
     }
+}
+
+/// Collects the code tags that name any of the given documents.
+fn locations(repository: &Repository, ids: impl IntoIterator<Item = Id>) -> Vec<Location> {
+    let ids: Vec<Id> = ids.into_iter().collect();
+    let tags = repository.code_tags().iter();
+    tags.filter(|tag| ids.contains(&tag.id))
+        .map(Location::from)
+        .collect()
+}
+
+/// Collects what `impact` prints about a document.
+fn impact(repository: &Repository, entry: &Entry) -> Impact {
+    let summary = |entry| Summary::new(repository, entry);
+    let direct = repository.downstream(entry.id, false);
+    let all = repository.downstream(entry.id, true);
+    let affected = all.iter().map(|entry| entry.id).chain([entry.id]);
+    let code = locations(repository, affected);
+    let indirect = all
+        .iter()
+        .filter(|entry| !direct.iter().any(|d| d.id == entry.id));
+    Impact {
+        document: summary(entry),
+        indirect: indirect.map(|entry| summary(entry)).collect(),
+        dependents: direct.into_iter().map(summary).collect(),
+        code,
+    }
+}
+
+/// Collects what `governs` prints for paths given relative to a directory.
+fn governs(repository: &Repository, dir: &Path, paths: &[PathBuf]) -> Result<Vec<Governing>> {
+    let root = repository.root().canonicalize()?;
+    let mut prefixes = Vec::new();
+    for path in paths {
+        let absolute = dir.join(path);
+        let canonical = absolute
+            .canonicalize()
+            .with_context(|| format!("cannot find `{}`", path.display()))?;
+        let Ok(relative) = canonical.strip_prefix(&root) else {
+            bail!("`{}` is outside the repository", path.display());
+        };
+        prefixes.push(relative.to_owned());
+    }
+    let mut governing: BTreeMap<Id, Vec<Location>> = BTreeMap::new();
+    for tag in repository.code_tags() {
+        if prefixes.iter().any(|prefix| tag.path.starts_with(prefix)) {
+            governing
+                .entry(tag.id)
+                .or_default()
+                .push(Location::from(tag));
+        }
+    }
+    let governing = governing.into_iter().map(|(id, code)| {
+        let entry = repository.get(id);
+        Governing {
+            id,
+            title: entry.and_then(|entry| entry.document.title()),
+            exists: entry.is_some(),
+            code,
+        }
+    });
+    Ok(governing.collect())
 }
 
 /// Collects what `status` prints.
@@ -215,7 +380,7 @@ fn status(repository: &Repository, planned: bool) -> Status {
     let in_state = |state| -> Vec<Summary> {
         let entries = repository.entries().iter();
         entries
-            .filter(|entry| entry.document.state() == state)
+            .filter(|entry| entry.state() == state)
             .map(|entry| Summary::new(repository, entry))
             .collect()
     };
@@ -233,6 +398,8 @@ fn check(repository: &Repository, allow_suspect: bool, allow_changed: bool) -> C
             Problem::Malformed { .. } => ("malformed", false),
             Problem::DuplicateId { .. } => ("duplicate-id", false),
             Problem::MissingUpstream { .. } => ("missing-upstream", false),
+            Problem::UnlistedReference { .. } => ("unlisted-reference", false),
+            Problem::UnknownTag { .. } => ("unknown-tag", false),
             Problem::Cycle { .. } => ("cycle", false),
             Problem::SuspectEdge { .. } => ("suspect-edge", allow_suspect),
             Problem::Changed { .. } => ("changed", allow_changed),

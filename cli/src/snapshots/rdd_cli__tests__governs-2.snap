@@ -1,0 +1,18 @@
+---
+source: cli/src/tests.rs
+expression: "output(&dir, &[\"governs\", \"src/main.rs\", \"--json\"])"
+---
+[
+  {
+    "id": "0002",
+    "title": "Use Rust",
+    "exists": true,
+    "code": [
+      {
+        "id": "0002",
+        "path": "src/main.rs",
+        "line": 1
+      }
+    ]
+  }
+]

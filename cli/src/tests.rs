@@ -215,3 +215,250 @@ fn rejects_invalid_arguments() {
         assert!(Options::try_parse_from(arguments).is_err(), "{arguments:?}");
     }
 }
+
+/// Writes a file below the repository root, creating directories.
+fn write(dir: &TempDir, path: &str, content: &str) {
+    let path = dir.path().join(path);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, content).unwrap();
+}
+
+/// Reads a document file below `spec`.
+fn read(dir: &TempDir, name: &str) -> String {
+    fs::read_to_string(dir.path().join("spec").join(name)).unwrap()
+}
+
+/// Runs a command that is expected to fail and returns its error message.
+fn error(dir: &TempDir, arguments: &[&str]) -> String {
+    let options = Options::try_parse_from([&["rdd"], arguments].concat()).unwrap();
+    let error = options.execute(dir.path(), &mut Vec::new()).unwrap_err();
+    format!("{error:#}")
+}
+
+/// The sample repository with code tagged with its documents.
+///
+/// Tags are assembled with `concat!`, so that scanning this repository does
+/// not mistake them for real tags.
+fn tagged() -> TempDir {
+    let dir = sample();
+    write(
+        &dir,
+        "src/main.rs",
+        concat!("// rdd", ": 0002\nfn main() {}\n"),
+    );
+    write(
+        &dir,
+        "src/http/routes.rs",
+        concat!("\n// rdd", ": 0003, 0004\n"),
+    );
+    write(&dir, "src/http/server.rs", concat!("// rdd", "-0003\n"));
+    dir
+}
+
+#[test]
+fn refs() {
+    let dir = tagged();
+    insta::assert_snapshot!(output(&dir, &["refs", "3"]), @r"
+    0003  src/http/routes.rs:2
+    0003  src/http/server.rs:1
+    ");
+    assert_eq!(output(&dir, &["refs", "1"]), "");
+}
+
+#[test]
+fn governs() {
+    let dir = tagged();
+    insta::assert_snapshot!(output(&dir, &["governs", "src/http"]));
+    insta::assert_snapshot!(output(&dir, &["governs", "src/main.rs", "--json"]));
+    let all = output(&dir, &["governs", "."]);
+    assert_eq!(all.lines().filter(|line| !line.starts_with(' ')).count(), 3);
+}
+
+#[test]
+fn governs_from_subdirectory() {
+    let dir = tagged();
+    let options = Options::try_parse_from(["rdd", "governs", "routes.rs"]).unwrap();
+    let mut out = Vec::new();
+    options
+        .execute(&dir.path().join("src/http"), &mut out)
+        .unwrap();
+    assert!(
+        String::from_utf8(out)
+            .unwrap()
+            .starts_with("0003  Use axum\n")
+    );
+}
+
+#[test]
+fn governs_rejects_unknown_paths() {
+    let dir = tagged();
+    assert!(error(&dir, &["governs", "nope"]).starts_with("cannot find `nope`"));
+    assert_eq!(
+        error(&dir, &["governs", ".."]),
+        "`..` is outside the repository"
+    );
+}
+
+#[test]
+fn impact() {
+    insta::assert_snapshot!(output(&tagged(), &["impact", "1"]));
+    insta::assert_snapshot!(output(&tagged(), &["impact", "4"]));
+}
+
+#[test]
+fn show_lists_code() {
+    insta::assert_snapshot!(output(&tagged(), &["show", "3"]));
+}
+
+#[test]
+fn check_reports_references_and_tags() {
+    let dir = repository(&[
+        ("0001-root.md", text("requirement", "Root", None, &[])),
+        (
+            "0002-leaf.md",
+            format!(
+                "---\nkind: decision\n---\n# Leaf\n\n{}\n",
+                concat!("Builds on rdd", "-0001, not `rdd", "-0003`.")
+            ),
+        ),
+    ]);
+    write(&dir, "src/lib.rs", concat!("// rdd", ": 0001, 0009\n"));
+    let (clean, output) = run(&dir, &["check"]);
+    assert!(!clean);
+    insta::assert_snapshot!(output, @r"
+    error: 0002: mentions 0001 but does not depend on it
+    error: src/lib.rs:1: tag names 0009, which does not exist
+
+    2 errors, 0 warnings
+    ");
+}
+
+#[test]
+fn link() {
+    let dir = sample();
+    insta::assert_snapshot!(output(&dir, &["link", "4", "1", "2"]), @r"
+    0004: now depends on 0001
+    0004: now depends on 0002
+    ");
+    insta::assert_snapshot!(read(&dir, "0004-routes.md"));
+    assert_eq!(output(&dir, &["link", "4", "1"]), "Nothing to change.\n");
+}
+
+#[test]
+fn link_refuses_cycles_and_unknown_documents() {
+    let dir = sample();
+    let before = read(&dir, "0001-purpose.md");
+    assert_eq!(
+        error(&dir, &["link", "1", "4"]),
+        "0001 cannot depend on 0004, because that would create a cycle"
+    );
+    assert_eq!(
+        error(&dir, &["link", "1", "1"]),
+        "0001 cannot depend on 0001, because that would create a cycle"
+    );
+    assert_eq!(read(&dir, "0001-purpose.md"), before);
+    // The first edge is valid, but nothing is written because the second is not.
+    assert_eq!(
+        error(&dir, &["link", "4", "1", "9"]),
+        "no document with ID 0009"
+    );
+    assert_eq!(output(&dir, &["deps", "4"]).lines().count(), 1);
+}
+
+#[test]
+fn unlink() {
+    let dir = sample();
+    assert_eq!(
+        output(&dir, &["unlink", "3", "1"]),
+        "0003: no longer depends on 0001\n"
+    );
+    assert_eq!(
+        output(&dir, &["unlink", "3", "2"]),
+        "0003: no longer depends on 0002\n"
+    );
+    assert!(!read(&dir, "0003-framework.md").contains("depends"));
+    assert_eq!(
+        error(&dir, &["unlink", "3", "2"]),
+        "0003 does not depend on 0002"
+    );
+}
+
+#[test]
+fn ack() {
+    let dir = sample();
+    assert_eq!(output(&dir, &["ack", "3"]), "0003: acknowledged 0001\n");
+    assert_eq!(output(&dir, &["ack", "3"]), "Nothing to change.\n");
+    assert_eq!(
+        output(&dir, &["ack", "3", "1", "2"]),
+        "Nothing to change.\n"
+    );
+    assert!(output(&dir, &["list", "--suspect"]).is_empty());
+    assert_eq!(
+        error(&dir, &["ack", "3", "4"]),
+        "0003 does not depend on 0004"
+    );
+}
+
+#[test]
+fn ack_dependents_of() {
+    let dir = sample();
+    write(
+        &dir,
+        "spec/0001-purpose.md",
+        &text("requirement", "Purpose, revised", None, &[]),
+    );
+    insta::assert_snapshot!(output(&dir, &["ack", "--dependents-of", "1"]), @r"
+    0002: acknowledged 0001
+    0003: acknowledged 0001
+    ");
+    assert!(output(&dir, &["list", "--suspect"]).is_empty());
+}
+
+#[test]
+fn ack_arguments() {
+    for arguments in [
+        &["rdd", "ack"][..],
+        &["rdd", "ack", "1", "--dependents-of", "2"],
+        &["rdd", "link", "1"],
+        &["rdd", "implement"],
+        &["rdd", "set", "1"],
+    ] {
+        assert!(Options::try_parse_from(arguments).is_err(), "{arguments:?}");
+    }
+}
+
+#[test]
+fn implement() {
+    let dir = sample();
+    insta::assert_snapshot!(output(&dir, &["implement", "2", "4", "1"]), @r"
+    0002: marked implemented
+    0004: marked implemented
+    ");
+    assert!(output(&dir, &["list", "--state", "planned"]).starts_with("0003"));
+    assert!(output(&dir, &["list", "--state", "changed"]).is_empty());
+    assert!(read(&dir, "0002-language.md").starts_with("---\nkind: decision\nimplemented: \""));
+}
+
+#[test]
+fn set_kind() {
+    let dir = sample();
+    assert_eq!(
+        output(&dir, &["set", "2", "--kind", "requirement", "--json"]),
+        "{\n  \"changes\": [\n    {\n      \"id\": \"0002\",\n      \"path\": \"spec/0002-language.md\",\n      \"description\": \"kind changed from decision to requirement\"\n    }\n  ]\n}\n"
+    );
+    assert!(read(&dir, "0002-language.md").starts_with("---\nkind: requirement\n"));
+}
+
+#[test]
+fn writes_refuse_duplicate_ids() {
+    let dir = sample();
+    write(
+        &dir,
+        "spec/0002-copy.md",
+        &text("decision", "Copy", None, &[]),
+    );
+    assert_eq!(
+        error(&dir, &["implement", "2"]),
+        "ID 0002 is used by several documents, resolve the duplicate first"
+    );
+}

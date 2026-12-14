@@ -1,0 +1,8 @@
+---
+source: cli/src/tests.rs
+expression: "output(&tagged(), &[\"impact\", \"4\"])"
+---
+Changing 0004  Routes can affect:
+
+Code:
+  0004  src/http/routes.rs:2
