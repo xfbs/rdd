@@ -5,6 +5,7 @@
 //! people or, with `--json`, as a single JSON value for programs.
 // rdd: 0007
 
+mod author;
 mod output;
 mod write;
 
@@ -14,10 +15,10 @@ use output::{
     Changes, Check, Finding, Governing, Impact, Linked, Location, Severity, Show, Status, Summary,
     Suspect,
 };
-use rdd_core::{EdgeState, Entry, Id, Kind, Problem, Repository, State};
+use rdd_core::{EdgeState, Entry, Id, Kind, Layout, Problem, Repository, State};
 use std::{
     collections::BTreeMap,
-    io::{self, Write},
+    io::{self, IsTerminal, Read, Write},
     path::{Path, PathBuf},
     process::ExitCode,
 };
@@ -42,6 +43,35 @@ pub struct Options {
 
 #[derive(Clone, Debug, Subcommand)]
 enum Command {
+    /// Create a document with the next free ID.
+    New {
+        /// The title, which becomes the level-1 heading.
+        #[arg(required_unless_present = "stdin")]
+        title: Option<String>,
+        #[arg(long, default_value = "specification")]
+        kind: Kind,
+        /// A document the new one depends on.
+        #[arg(long = "depends", value_name = "ID")]
+        depends: Vec<Id>,
+        /// Store the document as a directory, so that it can hold attachments.
+        #[arg(long)]
+        dir: bool,
+        /// Do not open the editor.
+        #[arg(long)]
+        no_edit: bool,
+        /// Read the body from standard input.
+        #[arg(long)]
+        stdin: bool,
+    },
+    /// Edit a document in the editor.
+    Edit {
+        id: Id,
+        /// Read the new body from standard input instead.
+        #[arg(long)]
+        stdin: bool,
+    },
+    /// Rename files so that their slugs match the titles again.
+    Reslug { ids: Vec<Id> },
     /// List documents.
     List {
         /// Only list documents of this kind.
@@ -125,13 +155,46 @@ enum Command {
     },
 }
 
+/// What a command uses from its surroundings, so that tests can replace it.
+pub struct Environment {
+    /// The directory the command runs in.
+    pub dir: PathBuf,
+    pub stdin: Box<dyn Read>,
+    /// Whether standard output is a terminal, in which case an editor can be
+    /// opened.
+    pub interactive: bool,
+    /// Shell command that opens a file in an editor.
+    pub editor: String,
+}
+
+impl Environment {
+    /// Describes the surroundings of the running process.
+    pub fn current() -> Result<Self> {
+        Ok(Self {
+            dir: std::env::current_dir().context("cannot determine the current directory")?,
+            stdin: Box::new(io::stdin()),
+            interactive: io::stdout().is_terminal(),
+            editor: std::env::var("EDITOR").unwrap_or_else(|_| "vi".to_owned()),
+        })
+    }
+
+    /// Describes a non-interactive run in a directory, with empty input.
+    pub fn at(dir: &Path) -> Self {
+        Self {
+            dir: dir.to_owned(),
+            stdin: Box::new(io::empty()),
+            interactive: false,
+            editor: "false".to_owned(),
+        }
+    }
+}
+
 impl Options {
     /// Runs the command in the current directory and prints to standard
     /// output.
     pub fn run(&self) -> ExitCode {
-        let result = std::env::current_dir()
-            .context("cannot determine the current directory")
-            .and_then(|dir| self.execute(&dir, &mut io::stdout().lock()));
+        let result = Environment::current()
+            .and_then(|mut env| self.execute_in(&mut env, &mut io::stdout().lock()));
         match result {
             Ok(true) => ExitCode::SUCCESS,
             Ok(false) => ExitCode::from(EXIT_PROBLEMS),
@@ -149,7 +212,16 @@ impl Options {
     /// Returns whether the command found the repository free of problems.
     /// Only `check` ever returns `false`.
     pub fn execute(&self, dir: &Path, out: &mut dyn Write) -> Result<bool> {
-        let repository = Repository::open(dir)?;
+        self.execute_in(&mut Environment::at(dir), out)
+    }
+
+    /// Runs the command in an environment.
+    ///
+    /// Returns whether the command found the repository free of problems.
+    pub fn execute_in(&self, env: &mut Environment, out: &mut dyn Write) -> Result<bool> {
+        let repository = Repository::open(&env.dir)?;
+        let dir = env.dir.clone();
+        let dir = dir.as_path();
         let mut clean = true;
         match &self.command {
             Command::List {
@@ -192,6 +264,36 @@ impl Options {
             Command::Governs { paths } => {
                 let governing = governs(&repository, dir, paths)?;
                 self.print(out, &governing[..], output::governing)?;
+            }
+            Command::New {
+                title,
+                kind,
+                depends,
+                dir: directory,
+                no_edit,
+                stdin,
+            } => {
+                let options = author::NewOptions {
+                    title: title.as_deref(),
+                    kind: *kind,
+                    depends,
+                    layout: if *directory {
+                        Layout::Directory
+                    } else {
+                        Layout::File
+                    },
+                    edit: !no_edit,
+                    stdin: *stdin,
+                };
+                let saved = author::new(&repository, env, options)?;
+                self.print(out, &saved, output::saved)?;
+            }
+            Command::Edit { id, stdin } => {
+                let saved = author::edit(&repository, env, *id, *stdin)?;
+                self.print(out, &saved, output::saved)?;
+            }
+            Command::Reslug { ids } => {
+                self.print_changes(out, author::reslug(&repository, ids)?)?;
             }
             Command::Link { id, upstream } => {
                 self.print_changes(out, write::link(&repository, *id, upstream)?)?;

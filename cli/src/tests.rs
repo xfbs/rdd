@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Result;
 use rdd_core::Fingerprint;
 use std::fs;
 use tempfile::TempDir;
@@ -460,5 +461,250 @@ fn writes_refuse_duplicate_ids() {
     assert_eq!(
         error(&dir, &["implement", "2"]),
         "ID 0002 is used by several documents, resolve the duplicate first"
+    );
+}
+
+/// Runs a command with standard input and, if given, an editor command,
+/// in which case standard output counts as a terminal.
+fn run_in(dir: &TempDir, arguments: &[&str], stdin: &str, editor: Option<&str>) -> Result<String> {
+    let options = Options::try_parse_from([&["rdd"], arguments].concat()).unwrap();
+    let mut env = Environment {
+        dir: dir.path().to_owned(),
+        stdin: Box::new(io::Cursor::new(stdin.to_owned())),
+        interactive: editor.is_some(),
+        editor: editor.unwrap_or("false").to_owned(),
+    };
+    let mut out = Vec::new();
+    options.execute_in(&mut env, &mut out)?;
+    Ok(String::from_utf8(out).unwrap())
+}
+
+/// Returns an editor command that replaces the file with the given text.
+fn editor(text: &str) -> String {
+    format!("f() {{ cat > \"$1\" <<'END'\n{text}END\n}}; f")
+}
+
+/// Lists the names of the files and directories in `spec`.
+fn names(dir: &TempDir) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir.path().join("spec"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn new_writes_template() {
+    let dir = sample();
+    let arguments = [
+        "new",
+        "Use the axum framework!",
+        "--kind",
+        "decision",
+        "--depends",
+        "1",
+        "--no-edit",
+    ];
+    assert_eq!(
+        output(&dir, &arguments),
+        "spec/0005-use-the-axum-framework.md\n"
+    );
+    insta::assert_snapshot!(read(&dir, "0005-use-the-axum-framework.md"));
+    // Without a terminal, no editor is opened even without `--no-edit`.
+    assert_eq!(output(&dir, &["new", "Next"]), "spec/0006-next.md\n");
+    assert!(read(&dir, "0006-next.md").starts_with("---\nkind: specification\n---\n\n# Next\n"));
+}
+
+#[test]
+fn new_in_directory() {
+    let dir = sample();
+    assert_eq!(
+        output(&dir, &["new", "Diagram", "--dir"]),
+        "spec/0005-diagram/README.md\n"
+    );
+    assert_eq!(
+        output(&dir, &["show", "5"]).lines().next(),
+        Some("0005  Diagram")
+    );
+}
+
+#[test]
+fn new_from_stdin() {
+    let dir = sample();
+    let body = concat!("Builds on rdd", "-0002.\n");
+    let json = run_in(&dir, &["new", "Title", "--stdin", "--json"], body, None).unwrap();
+    insta::assert_snapshot!(json);
+    let text = read(&dir, "0005-title.md");
+    assert!(text.starts_with("---\nkind: specification\ndepends:\n  - id: \"0002\"\n"));
+    assert!(text.ends_with(&format!("---\n\n# Title\n\n{body}")));
+
+    let body = "# From the body\n\nText.\n";
+    let path = run_in(&dir, &["new", "--stdin"], body, None).unwrap();
+    assert_eq!(path, "spec/0006-from-the-body.md\n");
+
+    let error = run_in(&dir, &["new", "--stdin"], "No heading.\n", None).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "the document has no level-1 heading to take its title from"
+    );
+    assert_eq!(names(&dir).len(), 6);
+}
+
+#[test]
+fn new_requires_title_or_stdin() {
+    assert!(Options::try_parse_from(["rdd", "new"]).is_err());
+    assert!(Options::try_parse_from(["rdd", "new", "--stdin"]).is_ok());
+}
+
+#[test]
+fn new_in_editor_renames_after_title() {
+    let dir = sample();
+    let text = concat!(
+        "---\nkind: decision\n---\n\n# Renamed in the editor\n\nUses rdd",
+        "-0003.\n"
+    );
+    let path = run_in(&dir, &["new", "Draft"], "", Some(&editor(text))).unwrap();
+    assert_eq!(path, "spec/0005-renamed-in-the-editor.md\n");
+    assert!(read(&dir, "0005-renamed-in-the-editor.md").contains("  - id: \"0003\"\n"));
+    assert!(!names(&dir).contains(&"0005-draft.md".to_owned()));
+}
+
+#[test]
+fn new_in_editor_uses_pinned_slug() {
+    let dir = sample();
+    let text = "---\nkind: decision\nslug: short\n---\n\n# A long title\n";
+    let path = run_in(&dir, &["new", "Draft", "--dir"], "", Some(&editor(text))).unwrap();
+    assert_eq!(path, "spec/0005-short/README.md\n");
+}
+
+#[test]
+fn new_removes_document_when_editor_fails() {
+    let dir = sample();
+    let error = run_in(&dir, &["new", "Draft", "--dir"], "", Some("false")).unwrap_err();
+    assert!(
+        format!("{error:#}").starts_with("the document was not created: editor `false` failed")
+    );
+    assert_eq!(names(&dir).len(), 4);
+}
+
+#[test]
+fn new_keeps_document_that_does_not_parse() {
+    let dir = sample();
+    let error = run_in(
+        &dir,
+        &["new", "Draft"],
+        "",
+        Some(&editor("kind: decision\n")),
+    )
+    .unwrap_err();
+    assert!(
+        format!("{error:#}").contains("the document was saved as"),
+        "{error:#}"
+    );
+    assert_eq!(read(&dir, "0005-draft.md"), "kind: decision\n");
+}
+
+#[test]
+fn edit_from_stdin() {
+    let dir = sample();
+    let body = concat!("\n# Use Rust\n\nAs rdd", "-0001 requires.\n");
+    let json = run_in(&dir, &["edit", "2", "--stdin", "--json"], body, None).unwrap();
+    assert!(json.contains("\"changes\": []"), "{json}");
+    let text = read(&dir, "0002-language.md");
+    assert!(text.ends_with(body));
+    assert!(text.starts_with("---\nkind: decision\ndepends:\n  - id: \"0001\"\n"));
+    // The body changed, so the edge from 0003 to it is now suspect.
+    assert!(output(&dir, &["show", "3"]).contains("  0002  suspect  Use Rust\n"));
+}
+
+#[test]
+fn edit_requires_terminal_or_stdin() {
+    let dir = sample();
+    let error = run_in(&dir, &["edit", "2"], "", None).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "standard output is not a terminal, use --stdin to pass the new body"
+    );
+}
+
+#[test]
+fn edit_in_editor_keeps_file_name() {
+    let dir = sample();
+    let text = concat!("---\nkind: decision\n---\n# Use Go\n\nSee rdd", "-0001.\n");
+    let path = run_in(&dir, &["edit", "2"], "", Some(&editor(text))).unwrap();
+    assert_eq!(path, "spec/0002-language.md\n");
+    assert!(read(&dir, "0002-language.md").contains("depends:\n  - id: \"0001\"\n    hash: \""));
+}
+
+#[test]
+fn edit_refuses_cycles_but_keeps_text() {
+    let dir = sample();
+    let text = concat!(
+        "---\nkind: requirement\n---\n# Purpose\n\nNow needs rdd",
+        "-0004.\n"
+    );
+    let error = run_in(&dir, &["edit", "1"], "", Some(&editor(text))).unwrap_err();
+    assert_eq!(
+        format!("{error:#}"),
+        format!(
+            "the document was saved as `{}`, fix it there: 0001 cannot depend on 0004, because that would create a cycle",
+            dir.path().join("spec/0001-purpose.md").display()
+        )
+    );
+    assert_eq!(read(&dir, "0001-purpose.md"), text);
+}
+
+#[test]
+fn edit_repairs_malformed_document() {
+    let dir = sample();
+    write(&dir, "spec/0005-broken.md", "no frontmatter\n");
+    let text = "---\nkind: decision\n---\n# Fixed\n";
+    run_in(&dir, &["edit", "5"], "", Some(&editor(text))).unwrap();
+    assert_eq!(
+        output(&dir, &["show", "5"]).lines().next(),
+        Some("0005  Fixed")
+    );
+}
+
+#[test]
+fn reslug() {
+    let dir = sample();
+    write(
+        &dir,
+        "spec/0005-old/README.md",
+        "---\nkind: decision\n---\n# New name\n",
+    );
+    write(
+        &dir,
+        "spec/6-unpadded.md",
+        "---\nkind: decision\nslug: pinned\n---\n# Title\n",
+    );
+    insta::assert_snapshot!(output(&dir, &["reslug"]));
+    insta::assert_snapshot!(names(&dir).join("\n"));
+    assert_eq!(output(&dir, &["reslug"]), "Nothing to change.\n");
+}
+
+#[test]
+fn reslug_refuses_conflicts_and_invalid_slugs() {
+    let dir = sample();
+    write(
+        &dir,
+        "spec/0002-use-rust.md",
+        &text("decision", "Other", None, &[]),
+    );
+    assert_eq!(
+        error(&dir, &["reslug"]),
+        "cannot rename `spec/0002-language.md`, because `spec/0002-use-rust.md` already exists"
+    );
+    let dir = sample();
+    write(
+        &dir,
+        "spec/0005-x.md",
+        "---\nkind: decision\nslug: ../escape\n---\n# X\n",
+    );
+    assert_eq!(
+        error(&dir, &["reslug", "5"]),
+        "cannot rename 0005: slug `../escape` may only contain lowercase letters, digits and single hyphens"
     );
 }

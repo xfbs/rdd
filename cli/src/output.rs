@@ -336,3 +336,14 @@ pub fn changes(out: &mut dyn Write, changes: &Changes) -> io::Result<()> {
     }
     Ok(())
 }
+
+/// Prints the path of a saved document.
+///
+/// The changes the tool made after editing go to standard error, so that
+/// standard output holds only the path, as in `$EDITOR $(rdd new Title)`.
+pub fn saved(out: &mut dyn Write, saved: &crate::author::Saved) -> io::Result<()> {
+    for change in &saved.changes {
+        eprintln!("note: {}: {change}", saved.id);
+    }
+    writeln!(out, "{}", saved.path)
+}

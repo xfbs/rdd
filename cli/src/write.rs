@@ -46,7 +46,7 @@ impl<'a> Planned<'a> {
 ///
 /// A document whose ID is shared with another is refused, because it is not
 /// clear which of them is meant.
-fn writable(repository: &Repository, id: Id) -> Result<&Entry> {
+pub(crate) fn writable(repository: &Repository, id: Id) -> Result<&Entry> {
     let entry = find(repository, id)?;
     if !repository.is_unique(id) {
         bail!("ID {id} is used by several documents, resolve the duplicate first");

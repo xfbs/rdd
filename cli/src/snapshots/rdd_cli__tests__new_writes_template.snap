@@ -1,0 +1,18 @@
+---
+source: cli/src/tests.rs
+expression: "read(&dir, \"0005-use-the-axum-framework.md\")"
+---
+---
+kind: decision
+depends:
+  - id: "0001"
+    hash: "b9f326282113"
+---
+
+# Use the axum framework!
+
+## Decision
+
+## Rationale
+
+## Alternatives considered

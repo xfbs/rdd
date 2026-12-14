@@ -6,6 +6,7 @@
 //! implemented, and which inconsistencies the graph contains. It does not
 //! print anything. Presentation is left to the command-line crate.
 
+mod author;
 mod code;
 mod document;
 mod edit;
@@ -14,6 +15,10 @@ mod id;
 mod reference;
 mod repository;
 
+pub use author::{
+    AuthorError, complete, document_path, is_valid_slug, named_path, new_document, replace_body,
+    slugify, template, wanted_slug,
+};
 pub use code::{CodeTag, scan as scan_code};
 pub use document::{Dependency, Document, Kind, Metadata, ParseError, ParseNameError, State};
 pub use edit::{EditError, update, update_file};

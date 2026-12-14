@@ -1,0 +1,10 @@
+---
+source: cli/src/tests.rs
+expression: "names(&dir).join(\"\\n\")"
+---
+0001-purpose.md
+0002-use-rust.md
+0003-use-axum.md
+0004-routes.md
+0005-new-name
+0006-pinned.md

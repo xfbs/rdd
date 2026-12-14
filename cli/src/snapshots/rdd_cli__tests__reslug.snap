@@ -1,0 +1,8 @@
+---
+source: cli/src/tests.rs
+expression: "output(&dir, &[\"reslug\"])"
+---
+0002: renamed `spec/0002-language.md` to `spec/0002-use-rust.md`
+0003: renamed `spec/0003-framework.md` to `spec/0003-use-axum.md`
+0005: renamed `spec/0005-old` to `spec/0005-new-name`
+0006: renamed `spec/6-unpadded.md` to `spec/0006-pinned.md`

@@ -1,0 +1,11 @@
+---
+source: cli/src/tests.rs
+expression: json
+---
+{
+  "id": "0005",
+  "path": "spec/0005-title.md",
+  "changes": [
+    "now depends on 0002, which it mentions"
+  ]
+}

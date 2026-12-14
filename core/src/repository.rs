@@ -290,6 +290,15 @@ impl Repository {
         self.index.get(&id).map(|&position| &self.entries[position])
     }
 
+    /// Returns the ID for a new document: one more than the highest in use.
+    // rdd: 0003
+    pub fn next_id(&self) -> Id {
+        let entries = self.entries.iter().map(|entry| entry.id);
+        let malformed = self.malformed.iter().map(|entry| entry.id);
+        let highest = entries.chain(malformed).map(Id::value).max().unwrap_or(0);
+        Id::new(highest + 1)
+    }
+
     /// Reports whether exactly one document, loaded or malformed, has an ID.
     pub fn is_unique(&self, id: Id) -> bool {
         let entries = self.entries.iter().map(|entry| entry.id);
@@ -520,6 +529,7 @@ mod tests {
     /// Creates a repository from pairs of path below `spec` and content.
     fn repository(files: &[(&str, String)]) -> (TempDir, Repository) {
         let dir = TempDir::new().unwrap();
+        fs::create_dir(dir.path().join(SPEC_DIR)).unwrap();
         for (path, content) in files {
             let path = dir.path().join(SPEC_DIR).join(path);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -785,6 +795,21 @@ mod tests {
                 id: Id::new(9)
             }]
         );
+    }
+
+    #[test]
+    fn next_id_follows_highest() {
+        let (_dir, repository) = repository(&[
+            ("0002-a.md", text("A", &[])),
+            ("0007-b.md", "broken".into()),
+        ]);
+        assert_eq!(repository.next_id(), Id::new(8));
+    }
+
+    #[test]
+    fn next_id_of_empty_repository_is_one() {
+        let (_dir, repository) = repository(&[]);
+        assert_eq!(repository.next_id(), Id::new(1));
     }
 
     #[test]
