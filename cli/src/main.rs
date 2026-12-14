@@ -1,7 +1,7 @@
 use clap::Parser;
-use rdd_cli::*;
+use rdd_cli::Options;
+use std::process::ExitCode;
 
-fn main() {
-    let options = Options::parse();
-    options.run();
+fn main() -> ExitCode {
+    Options::parse().run()
 }

@@ -1,0 +1,18 @@
+---
+source: cli/src/tests.rs
+expression: output
+---
+{
+  "problems": [
+    {
+      "severity": "error",
+      "kind": "malformed",
+      "message": "spec/0001-broken.md: document does not start with a `---` frontmatter line"
+    },
+    {
+      "severity": "error",
+      "kind": "missing-upstream",
+      "message": "0002: depends on 0009, which does not exist"
+    }
+  ]
+}

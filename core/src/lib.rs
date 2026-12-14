@@ -1,37 +1,21 @@
-use serde::{Deserialize, Serialize};
-use std::sync::Arc;
+//! Document graph for requirements-driven development.
+//!
+//! This crate reads the documents stored in the `spec/` directory of a
+//! repository, links them into a dependency graph, and derives the state that
+//! is never stored: which edges are suspect, whether a document is
+//! implemented, and which inconsistencies the graph contains. It does not
+//! print anything. Presentation is left to the command-line crate.
 
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Kind {
-    Requirement,
-    Specification,
-    Decision,
-}
+mod document;
+mod fingerprint;
+mod id;
+mod repository;
 
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Status {
-    Draft,
-}
-
-#[derive(Serialize, Deserialize)]
-pub struct Metadata {
-    kind: Kind,
-    status: Status,
-}
-
-#[derive(Serialize, Deserialize)]
-pub struct Spec(u64);
-
-#[derive(Serialize, Deserialize)]
-pub struct Rev(Arc<Sha256>);
-
-#[derive(Serialize, Deserialize)]
-pub struct Sha256([u8; 32]);
-
-#[derive(Serialize, Deserialize)]
-pub struct Dependency {
-    spec: Spec,
-    revision: Rev,
-}
+pub use document::{
+    Dependency, Document, Kind, Metadata, ParseError, ParseKindError, ParseStateError, State,
+};
+pub use fingerprint::{Fingerprint, ParseFingerprintError};
+pub use id::{Id, ParseIdError};
+pub use repository::{
+    Edge, EdgeState, Entry, Error, Layout, LoadError, Malformed, Problem, Repository, SPEC_DIR,
+};

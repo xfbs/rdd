@@ -1,0 +1,8 @@
+---
+source: cli/src/tests.rs
+expression: output
+---
+error: 0003: 0001 changed since it was last reviewed
+error: 0004: document changed since it was marked implemented
+
+2 errors, 0 warnings

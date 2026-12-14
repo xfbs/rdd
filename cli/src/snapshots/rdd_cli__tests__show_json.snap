@@ -1,0 +1,27 @@
+---
+source: cli/src/tests.rs
+expression: "output(&sample(), &[\"show\", \"0001\", \"--json\"])"
+---
+{
+  "id": "0001",
+  "kind": "requirement",
+  "state": "implemented",
+  "title": "Purpose",
+  "suspect": false,
+  "path": "spec/0001-purpose.md",
+  "fingerprint": "b9f326282113",
+  "implemented": "b9f326282113",
+  "depends": [],
+  "dependents": [
+    {
+      "id": "0002",
+      "state": "current",
+      "title": "Use Rust"
+    },
+    {
+      "id": "0003",
+      "state": "suspect",
+      "title": "Use axum"
+    }
+  ]
+}

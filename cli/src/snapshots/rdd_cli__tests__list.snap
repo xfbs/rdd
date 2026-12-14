@@ -1,0 +1,8 @@
+---
+source: cli/src/tests.rs
+expression: "output(&sample(), &[\"list\"])"
+---
+0001  requirement    implemented  Purpose
+0002  decision       planned      Use Rust
+0003  decision       planned      Use axum  [suspect]
+0004  specification  changed      Routes

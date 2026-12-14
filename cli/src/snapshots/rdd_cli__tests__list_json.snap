@@ -1,0 +1,14 @@
+---
+source: cli/src/tests.rs
+expression: "output(&sample(), &[\"list\", \"--json\", \"--kind\", \"requirement\"])"
+---
+[
+  {
+    "id": "0001",
+    "kind": "requirement",
+    "state": "implemented",
+    "title": "Purpose",
+    "suspect": false,
+    "path": "spec/0001-purpose.md"
+  }
+]

@@ -1,0 +1,7 @@
+---
+source: cli/src/tests.rs
+expression: "output(&dir, &[\"deps\", \"4\", \"--transitive\"])"
+---
+0001  requirement    implemented  Purpose
+0002  decision       planned      Use Rust
+0003  decision       planned      Use axum  [suspect]

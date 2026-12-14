@@ -1,0 +1,14 @@
+---
+source: cli/src/tests.rs
+expression: "output(&sample(), &[\"status\", \"--planned\"])"
+---
+Suspect documents, with the upstream documents that changed:
+  0003  Use axum
+    0001  Purpose
+
+Changed since they were implemented:
+  0004  Routes
+
+Planned:
+  0002  Use Rust
+  0003  Use axum

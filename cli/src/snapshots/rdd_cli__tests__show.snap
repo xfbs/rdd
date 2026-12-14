@@ -1,0 +1,17 @@
+---
+source: cli/src/tests.rs
+expression: "output(&sample(), &[\"show\", \"3\"])"
+---
+0003  Use axum
+
+kind:         decision
+state:        planned
+fingerprint:  fdc8402a336c
+path:         spec/0003-framework.md
+
+Depends on:
+  0001  suspect  Purpose
+  0002  current  Use Rust
+
+Depended on by:
+  0004  current  Routes

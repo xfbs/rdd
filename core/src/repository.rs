@@ -1,0 +1,676 @@
+//! Loading of all documents in a repository and queries over their graph.
+
+use crate::{Document, Fingerprint, Id, ParseError, State};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt, fs, io,
+    path::{Path, PathBuf},
+};
+
+/// Name of the directory that holds the documents.
+// rdd: 0003
+pub const SPEC_DIR: &str = "spec";
+
+/// Name of the document file in the directory layout.
+const README: &str = "README.md";
+
+/// How a document is stored on disk.
+// rdd: 0003
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layout {
+    /// A single file, `spec/<id>-<slug>.md`.
+    File,
+    /// A directory with attachments, `spec/<id>-<slug>/README.md`.
+    Directory,
+}
+
+/// A document that was loaded from the repository.
+#[derive(Clone, Debug)]
+pub struct Entry {
+    pub id: Id,
+    /// The slug found in the file name. It may be empty.
+    pub slug: String,
+    /// Path of the markdown file, relative to the repository root.
+    pub path: PathBuf,
+    pub layout: Layout,
+    pub document: Document,
+}
+
+/// Error that prevented one document from being loaded.
+#[derive(Debug, thiserror::Error)]
+pub enum LoadError {
+    #[error("cannot read file: {0}")]
+    Io(#[from] io::Error),
+    #[error(transparent)]
+    Parse(#[from] ParseError),
+}
+
+/// A document that exists on disk but could not be loaded.
+#[derive(Debug)]
+pub struct Malformed {
+    pub id: Id,
+    /// Path of the markdown file, relative to the repository root.
+    pub path: PathBuf,
+    pub error: LoadError,
+}
+
+/// Error returned when a repository cannot be opened.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("no `{SPEC_DIR}` directory found in `{}` or any parent directory", .0.display())]
+    NotFound(PathBuf),
+    #[error("cannot read `{}`: {source}", .path.display())]
+    Io { path: PathBuf, source: io::Error },
+}
+
+/// Whether an edge is up to date with the document it points at.
+// rdd: 0004
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EdgeState {
+    /// The upstream document has the fingerprint recorded on the edge.
+    Current,
+    /// The upstream document has changed since the edge was stamped, or the
+    /// edge has never been stamped.
+    Suspect,
+    /// The upstream document does not exist.
+    Missing,
+}
+
+impl EdgeState {
+    /// Returns the name of the state.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Current => "current",
+            Self::Suspect => "suspect",
+            Self::Missing => "missing",
+        }
+    }
+}
+
+impl fmt::Display for EdgeState {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.pad(self.as_str())
+    }
+}
+
+/// An edge of a document together with its derived state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Edge {
+    /// The upstream document.
+    pub id: Id,
+    /// The fingerprint recorded on the edge.
+    pub hash: Option<Fingerprint>,
+    pub state: EdgeState,
+}
+
+/// An inconsistency in the repository.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Problem {
+    /// A document cannot be read or parsed.
+    Malformed { path: PathBuf, error: String },
+    /// Several documents share one ID.
+    DuplicateId { id: Id, paths: Vec<PathBuf> },
+    /// A document depends on a document that does not exist.
+    MissingUpstream { id: Id, upstream: Id },
+    /// Documents depend on each other in a cycle.
+    Cycle { ids: Vec<Id> },
+    /// An upstream document changed since the edge was last reviewed.
+    SuspectEdge { id: Id, upstream: Id },
+    /// A document changed since it was marked implemented.
+    Changed { id: Id },
+}
+
+impl fmt::Display for Problem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Malformed { path, error } => write!(f, "{}: {error}", path.display()),
+            Self::DuplicateId { id, paths } => {
+                write!(f, "{id}: ID is used by several documents:")?;
+                for (index, path) in paths.iter().enumerate() {
+                    let separator = if index == 0 { " " } else { ", " };
+                    write!(f, "{separator}{}", path.display())?;
+                }
+                Ok(())
+            }
+            Self::MissingUpstream { id, upstream } => {
+                write!(f, "{id}: depends on {upstream}, which does not exist")
+            }
+            Self::Cycle { ids } => {
+                write!(f, "dependency cycle between")?;
+                for (index, id) in ids.iter().enumerate() {
+                    let separator = if index == 0 { " " } else { ", " };
+                    write!(f, "{separator}{id}")?;
+                }
+                Ok(())
+            }
+            Self::SuspectEdge { id, upstream } => {
+                write!(f, "{id}: {upstream} changed since it was last reviewed")
+            }
+            Self::Changed { id } => {
+                write!(f, "{id}: document changed since it was marked implemented")
+            }
+        }
+    }
+}
+
+/// All documents of a repository and the graph they form.
+///
+/// Loading never fails because of a single bad document. Documents that
+/// cannot be parsed are set aside and reported as problems, so that the rest
+/// of the graph can still be queried.
+#[derive(Debug)]
+pub struct Repository {
+    root: PathBuf,
+    entries: Vec<Entry>,
+    malformed: Vec<Malformed>,
+    /// Position in `entries` of the first document with each ID.
+    index: BTreeMap<Id, usize>,
+}
+
+impl Repository {
+    /// Finds the repository root by walking up from a directory.
+    ///
+    /// The root is the nearest directory that contains a `spec` directory.
+    // rdd: 0003
+    pub fn discover(start: &Path) -> Result<PathBuf, Error> {
+        start
+            .ancestors()
+            .find(|dir| dir.join(SPEC_DIR).is_dir())
+            .map(Path::to_owned)
+            .ok_or_else(|| Error::NotFound(start.to_owned()))
+    }
+
+    /// Finds the repository that contains a directory and loads it.
+    pub fn open(start: &Path) -> Result<Self, Error> {
+        Self::load(&Self::discover(start)?)
+    }
+
+    /// Loads all documents below a repository root.
+    pub fn load(root: &Path) -> Result<Self, Error> {
+        let dir = root.join(SPEC_DIR);
+        let io_error = |source| Error::Io {
+            path: dir.clone(),
+            source,
+        };
+        let mut names = Vec::new();
+        for item in fs::read_dir(&dir).map_err(io_error)? {
+            let item = item.map_err(io_error)?;
+            if let Ok(name) = item.file_name().into_string() {
+                names.push(name);
+            }
+        }
+        names.sort();
+
+        let mut entries = Vec::new();
+        let mut malformed = Vec::new();
+        for name in names {
+            let (stem, layout) = if dir.join(&name).is_dir() {
+                (name.as_str(), Layout::Directory)
+            } else if let Some(stem) = name.strip_suffix(".md") {
+                (stem, Layout::File)
+            } else {
+                continue;
+            };
+            let Some((id, slug)) = parse_name(stem) else {
+                continue;
+            };
+            let mut path = Path::new(SPEC_DIR).join(&name);
+            if layout == Layout::Directory {
+                path.push(README);
+            }
+            match read_document(&root.join(&path)) {
+                Ok(document) => entries.push(Entry {
+                    id,
+                    slug: slug.to_owned(),
+                    path,
+                    layout,
+                    document,
+                }),
+                Err(error) => malformed.push(Malformed { id, path, error }),
+            }
+        }
+
+        let mut index = BTreeMap::new();
+        for (position, entry) in entries.iter().enumerate() {
+            index.entry(entry.id).or_insert(position);
+        }
+        Ok(Self {
+            root: root.to_owned(),
+            entries,
+            malformed,
+            index,
+        })
+    }
+
+    /// Returns the repository root.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Returns all loaded documents, ordered by file name.
+    pub fn entries(&self) -> &[Entry] {
+        &self.entries
+    }
+
+    /// Returns the documents that could not be loaded.
+    pub fn malformed(&self) -> &[Malformed] {
+        &self.malformed
+    }
+
+    /// Looks up a document by ID.
+    ///
+    /// If several documents share the ID, the first by file name is returned.
+    pub fn get(&self, id: Id) -> Option<&Entry> {
+        self.index.get(&id).map(|&position| &self.entries[position])
+    }
+
+    /// Returns the edges of a document with their derived state.
+    // rdd: 0004
+    pub fn edges(&self, entry: &Entry) -> Vec<Edge> {
+        let edge = |dependency: &crate::Dependency| {
+            let state = match self.get(dependency.id) {
+                None => EdgeState::Missing,
+                Some(upstream) if dependency.hash == Some(upstream.document.fingerprint()) => {
+                    EdgeState::Current
+                }
+                Some(_) => EdgeState::Suspect,
+            };
+            Edge {
+                id: dependency.id,
+                hash: dependency.hash,
+                state,
+            }
+        };
+        entry.document.metadata.depends.iter().map(edge).collect()
+    }
+
+    /// Reports whether a document has at least one suspect edge.
+    pub fn is_suspect(&self, entry: &Entry) -> bool {
+        self.edges(entry)
+            .iter()
+            .any(|edge| edge.state == EdgeState::Suspect)
+    }
+
+    /// Returns the documents that a document depends on, ordered by ID.
+    ///
+    /// With `transitive`, the documents they depend on are included as well.
+    /// Edges to documents that do not exist are skipped.
+    pub fn upstream(&self, id: Id, transitive: bool) -> Vec<&Entry> {
+        self.closure(id, transitive, |entry| {
+            let depends = &entry.document.metadata.depends;
+            depends.iter().map(|dependency| dependency.id).collect()
+        })
+    }
+
+    /// Returns the documents that depend on a document, ordered by ID.
+    ///
+    /// With `transitive`, this is everything a change to the document could
+    /// affect.
+    pub fn downstream(&self, id: Id, transitive: bool) -> Vec<&Entry> {
+        let mut dependents: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
+        for entry in &self.entries {
+            for dependency in &entry.document.metadata.depends {
+                dependents.entry(dependency.id).or_default().push(entry.id);
+            }
+        }
+        self.closure(id, transitive, |entry| {
+            dependents.get(&entry.id).cloned().unwrap_or_default()
+        })
+    }
+
+    /// Collects the documents reachable from a document, excluding itself
+    /// unless it is part of a cycle.
+    fn closure(&self, id: Id, transitive: bool, next: impl Fn(&Entry) -> Vec<Id>) -> Vec<&Entry> {
+        let mut found = BTreeSet::new();
+        let mut queue: Vec<Id> = self.get(id).map(&next).unwrap_or_default();
+        while let Some(current) = queue.pop() {
+            let Some(entry) = self.get(current) else {
+                continue;
+            };
+            if found.insert(current) && transitive {
+                queue.extend(next(entry));
+            }
+        }
+        found.into_iter().filter_map(|id| self.get(id)).collect()
+    }
+
+    /// Finds every inconsistency in the repository.
+    pub fn problems(&self) -> Vec<Problem> {
+        let mut problems = Vec::new();
+        for malformed in &self.malformed {
+            problems.push(Problem::Malformed {
+                path: malformed.path.clone(),
+                error: malformed.error.to_string(),
+            });
+        }
+
+        let mut paths: BTreeMap<Id, Vec<PathBuf>> = BTreeMap::new();
+        let entries = self.entries.iter().map(|entry| (entry.id, &entry.path));
+        let malformed = self.malformed.iter().map(|entry| (entry.id, &entry.path));
+        for (id, path) in entries.chain(malformed) {
+            paths.entry(id).or_default().push(path.clone());
+        }
+        for (id, mut paths) in paths {
+            if paths.len() > 1 {
+                paths.sort();
+                problems.push(Problem::DuplicateId { id, paths });
+            }
+        }
+
+        let mut suspect = Vec::new();
+        for entry in &self.entries {
+            for edge in self.edges(entry) {
+                let (id, upstream) = (entry.id, edge.id);
+                match edge.state {
+                    EdgeState::Current => {}
+                    EdgeState::Suspect => suspect.push(Problem::SuspectEdge { id, upstream }),
+                    EdgeState::Missing => problems.push(Problem::MissingUpstream { id, upstream }),
+                }
+            }
+        }
+        for ids in self.cycles() {
+            problems.push(Problem::Cycle { ids });
+        }
+        problems.extend(suspect);
+        for entry in &self.entries {
+            if entry.document.state() == State::Changed {
+                problems.push(Problem::Changed { id: entry.id });
+            }
+        }
+        problems
+    }
+
+    /// Finds the groups of documents that depend on each other in a cycle.
+    ///
+    /// A group is a strongly connected component of the graph with more than
+    /// one document, or a single document that depends on itself.
+    fn cycles(&self) -> Vec<Vec<Id>> {
+        let mut cycles = Vec::new();
+        let mut seen: BTreeSet<Id> = BTreeSet::new();
+        for &id in self.index.keys() {
+            if seen.contains(&id) {
+                continue;
+            }
+            let upstream: BTreeSet<Id> = self.upstream(id, true).iter().map(|e| e.id).collect();
+            if !upstream.contains(&id) {
+                continue;
+            }
+            let downstream: BTreeSet<Id> = self.downstream(id, true).iter().map(|e| e.id).collect();
+            let component: Vec<Id> = upstream.intersection(&downstream).copied().collect();
+            seen.extend(&component);
+            cycles.push(component);
+        }
+        cycles
+    }
+}
+
+/// Splits a file stem into the ID and the slug.
+// rdd: 0003
+fn parse_name(stem: &str) -> Option<(Id, &str)> {
+    let (id, slug) = stem.split_once('-').unwrap_or((stem, ""));
+    Some((id.parse().ok()?, slug))
+}
+
+/// Reads and parses one document file.
+fn read_document(path: &Path) -> Result<Document, LoadError> {
+    Ok(Document::parse(&fs::read_to_string(path)?)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    /// Formats a document with the given edges, each an ID and a hash.
+    fn text(title: &str, depends: &[(&str, &str)]) -> String {
+        let mut text = String::from("---\nkind: decision\n");
+        if !depends.is_empty() {
+            text.push_str("depends:\n");
+        }
+        for (id, hash) in depends {
+            text.push_str(&format!("  - id: \"{id}\"\n    hash: \"{hash}\"\n"));
+        }
+        text.push_str(&format!("---\n\n# {title}\n"));
+        text
+    }
+
+    /// Returns the fingerprint of a document written by `text`.
+    fn hash(title: &str) -> String {
+        Fingerprint::of(&format!("# {title}")).to_string()
+    }
+
+    /// Creates a repository from pairs of path below `spec` and content.
+    fn repository(files: &[(&str, String)]) -> (TempDir, Repository) {
+        let dir = TempDir::new().unwrap();
+        for (path, content) in files {
+            let path = dir.path().join(SPEC_DIR).join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, content).unwrap();
+        }
+        let repository = Repository::load(dir.path()).unwrap();
+        (dir, repository)
+    }
+
+    fn ids(entries: &[&Entry]) -> Vec<u64> {
+        entries.iter().map(|entry| entry.id.value()).collect()
+    }
+
+    /// A chain 3 -> 2 -> 1 with current edges, and 4 -> 1 with a stale edge.
+    fn chain() -> (TempDir, Repository) {
+        repository(&[
+            ("0001-root.md", text("Root", &[])),
+            ("0002-middle.md", text("Middle", &[("0001", &hash("Root"))])),
+            (
+                "0003-leaf/README.md",
+                text("Leaf", &[("0002", &hash("Middle"))]),
+            ),
+            ("0004-stale.md", text("Stale", &[("0001", "000000000000")])),
+        ])
+    }
+
+    #[test]
+    fn loads_both_layouts() {
+        let (_dir, repository) = chain();
+        let entries = repository.entries();
+        assert_eq!(entries.len(), 4);
+        assert_eq!(entries[0].layout, Layout::File);
+        assert_eq!(entries[0].slug, "root");
+        assert_eq!(entries[0].path, Path::new("spec/0001-root.md"));
+        assert_eq!(entries[2].layout, Layout::Directory);
+        assert_eq!(entries[2].path, Path::new("spec/0003-leaf/README.md"));
+        assert_eq!(entries[2].document.title().as_deref(), Some("Leaf"));
+    }
+
+    #[test]
+    fn ignores_files_that_are_not_documents() {
+        let (_dir, repository) = repository(&[
+            ("0001-root.md", text("Root", &[])),
+            ("README.md", "notes".into()),
+            ("0002-diagram.svg", "<svg/>".into()),
+            ("assets/logo.svg", "<svg/>".into()),
+            ("0003-leaf/diagram.svg", "<svg/>".into()),
+            ("0003-leaf/README.md", text("Leaf", &[])),
+        ]);
+        assert_eq!(
+            ids(&repository.entries().iter().collect::<Vec<_>>()),
+            [1, 3]
+        );
+        assert!(repository.problems().is_empty());
+    }
+
+    #[test]
+    fn discovers_root_from_subdirectory() {
+        let (dir, _) = chain();
+        let nested = dir.path().join("src/deep");
+        fs::create_dir_all(&nested).unwrap();
+        assert_eq!(Repository::discover(&nested).unwrap(), dir.path());
+        assert_eq!(Repository::open(&nested).unwrap().entries().len(), 4);
+    }
+
+    #[test]
+    fn discover_fails_without_spec_directory() {
+        let dir = TempDir::new().unwrap();
+        let error = Repository::discover(dir.path()).unwrap_err();
+        assert!(matches!(error, Error::NotFound(_)));
+    }
+
+    #[test]
+    fn derives_edge_states() {
+        let (_dir, repository) = repository(&[
+            ("0001-root.md", text("Root", &[])),
+            (
+                "0002-mixed.md",
+                text(
+                    "Mixed",
+                    &[("0001", &hash("Root")), ("0009", "000000000000")],
+                ),
+            ),
+            ("0003-stale.md", text("Stale", &[("0001", "000000000000")])),
+            (
+                "0004-bare.md",
+                "---\nkind: decision\ndepends:\n  - id: 1\n---\n".into(),
+            ),
+        ]);
+        let states = |id| {
+            let edges = repository.edges(repository.get(Id::new(id)).unwrap());
+            edges.iter().map(|edge| edge.state).collect::<Vec<_>>()
+        };
+        assert_eq!(states(2), [EdgeState::Current, EdgeState::Missing]);
+        assert_eq!(states(3), [EdgeState::Suspect]);
+        assert_eq!(states(4), [EdgeState::Suspect]);
+        assert!(!repository.is_suspect(repository.get(Id::new(2)).unwrap()));
+        assert!(repository.is_suspect(repository.get(Id::new(3)).unwrap()));
+    }
+
+    #[test]
+    fn walks_upstream_and_downstream() {
+        let (_dir, repository) = chain();
+        assert_eq!(ids(&repository.upstream(Id::new(3), false)), [2]);
+        assert_eq!(ids(&repository.upstream(Id::new(3), true)), [1, 2]);
+        assert_eq!(ids(&repository.downstream(Id::new(1), false)), [2, 4]);
+        assert_eq!(ids(&repository.downstream(Id::new(1), true)), [2, 3, 4]);
+        assert!(repository.upstream(Id::new(1), true).is_empty());
+        assert!(repository.upstream(Id::new(99), true).is_empty());
+    }
+
+    #[test]
+    fn consistent_repository_has_no_problems() {
+        let (_dir, repository) = repository(&[
+            ("0001-root.md", text("Root", &[])),
+            ("0002-middle.md", text("Middle", &[("0001", &hash("Root"))])),
+        ]);
+        assert_eq!(repository.problems(), []);
+    }
+
+    #[test]
+    fn reports_suspect_and_missing_edges() {
+        let (_dir, repository) = repository(&[
+            ("0001-root.md", text("Root", &[])),
+            (
+                "0002-leaf.md",
+                text(
+                    "Leaf",
+                    &[("0001", "000000000000"), ("0007", "000000000000")],
+                ),
+            ),
+        ]);
+        let (id, upstream) = (Id::new(2), Id::new(7));
+        assert_eq!(
+            repository.problems(),
+            [
+                Problem::MissingUpstream { id, upstream },
+                Problem::SuspectEdge {
+                    id,
+                    upstream: Id::new(1)
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn reports_malformed_documents() {
+        let (_dir, repository) = repository(&[
+            ("0001-root.md", "# No frontmatter\n".into()),
+            ("0002-empty/attachment.svg", "<svg/>".into()),
+        ]);
+        assert!(repository.entries().is_empty());
+        let problems = repository.problems();
+        assert_eq!(problems.len(), 2);
+        assert!(matches!(
+            &problems[0],
+            Problem::Malformed { path, error }
+                if path == Path::new("spec/0001-root.md") && error.contains("frontmatter")
+        ));
+        assert!(matches!(
+            &problems[1],
+            Problem::Malformed { path, .. } if path == Path::new("spec/0002-empty/README.md")
+        ));
+    }
+
+    #[test]
+    fn reports_duplicate_ids() {
+        let (_dir, repository) = repository(&[
+            ("0001-one.md", text("One", &[])),
+            ("0001-other/README.md", text("Other", &[])),
+            ("1-broken.md", "broken".into()),
+        ]);
+        let problems = repository.problems();
+        assert!(problems.contains(&Problem::DuplicateId {
+            id: Id::new(1),
+            paths: vec![
+                "spec/0001-one.md".into(),
+                "spec/0001-other/README.md".into(),
+                "spec/1-broken.md".into(),
+            ],
+        }));
+        assert_eq!(repository.get(Id::new(1)).unwrap().slug, "one");
+    }
+
+    #[test]
+    fn reports_cycles() {
+        let (_dir, repository) = repository(&[
+            ("0001-a.md", text("A", &[("0002", &hash("B"))])),
+            ("0002-b.md", text("B", &[("0003", &hash("C"))])),
+            ("0003-c.md", text("C", &[("0001", &hash("A"))])),
+            ("0004-d.md", text("D", &[("0001", &hash("A"))])),
+            ("0005-e.md", text("E", &[("0005", &hash("E"))])),
+        ]);
+        let ids = |ids: &[u64]| ids.iter().copied().map(Id::new).collect();
+        assert_eq!(
+            repository.problems(),
+            [
+                Problem::Cycle {
+                    ids: ids(&[1, 2, 3])
+                },
+                Problem::Cycle { ids: ids(&[5]) },
+            ]
+        );
+    }
+
+    #[test]
+    fn reports_changed_documents() {
+        let stamped =
+            |stamp: &str| format!("---\nkind: decision\nimplemented: \"{stamp}\"\n---\n# T\n");
+        let (_dir, repository) = repository(&[
+            ("0001-done.md", stamped(&hash("T"))),
+            ("0002-changed.md", stamped("000000000000")),
+        ]);
+        assert_eq!(repository.problems(), [Problem::Changed { id: Id::new(2) }]);
+    }
+
+    #[test]
+    fn problems_describe_themselves() {
+        let problem = Problem::DuplicateId {
+            id: Id::new(1),
+            paths: vec!["spec/0001-a.md".into(), "spec/0001-b.md".into()],
+        };
+        assert_eq!(
+            problem.to_string(),
+            "0001: ID is used by several documents: spec/0001-a.md, spec/0001-b.md"
+        );
+        let problem = Problem::Cycle {
+            ids: vec![Id::new(1), Id::new(2)],
+        };
+        assert_eq!(problem.to_string(), "dependency cycle between 0001, 0002");
+    }
+}

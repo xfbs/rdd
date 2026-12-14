@@ -1,0 +1,36 @@
+---
+source: cli/src/tests.rs
+expression: "output(&sample(), &[\"status\", \"--json\"])"
+---
+{
+  "suspect": [
+    {
+      "id": "0003",
+      "kind": "decision",
+      "state": "planned",
+      "title": "Use axum",
+      "suspect": true,
+      "path": "spec/0003-framework.md",
+      "upstream": [
+        {
+          "id": "0001",
+          "kind": "requirement",
+          "state": "implemented",
+          "title": "Purpose",
+          "suspect": false,
+          "path": "spec/0001-purpose.md"
+        }
+      ]
+    }
+  ],
+  "changed": [
+    {
+      "id": "0004",
+      "kind": "specification",
+      "state": "changed",
+      "title": "Routes",
+      "suspect": false,
+      "path": "spec/0004-routes.md"
+    }
+  ]
+}
